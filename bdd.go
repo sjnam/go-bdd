@@ -1,4 +1,4 @@
-//line bdd.gw:37
+//line bdd.gw:41
 package bdd
 
 import (
@@ -7,10 +7,10 @@ import (
 	"math/rand/v2"
 )
 
-//line bdd.gw:52
+//line bdd.gw:56
 type BDD struct{ base }
 
-//line bdd.gw:103
+//line bdd.gw:113
 const (
 	opAnd       = int32(1)  // $f\land g$
 	opButnot    = int32(2)  // $f\land\bar g$
@@ -19,13 +19,13 @@ const (
 	opOr        = int32(7)  // $f\lor g$
 	opConstrain = int32(8)  // $f\downarrow g$
 	opAll       = int32(9)  // $\forall$
-	opNo        = int32(10) // ``아니오'' 한정사
-	opYes       = int32(12) // ``예'' 한정사
-	opDiff      = int32(14) // 불 미분
+	opNo        = int32(10) // the ``no'' quantifier
+	opYes       = int32(12) // the ``yes'' quantifier
+	opDiff      = int32(14) // Boolean difference
 	opExist     = int32(15) // $\exists$
 )
 
-//line bdd.gw:544
+//line bdd.gw:571
 const (
 	ternMux      = int32(0) // $f{?}\,g{:}\,h$
 	ternMed      = int32(1) // $\langle fgh\rangle$
@@ -33,14 +33,14 @@ const (
 	ternAndExist = int32(3) // $(f\land g)\mathbin{\rm E}h$
 )
 
-//line bdd.gw:57
+//line bdd.gw:62
 func New() *BDD {
 	b := new(BDD)
 	b.init(false)
 	return b
 }
 
-//line bdd.gw:70
+//line bdd.gw:77
 func (b *BDD) projection(name int32) int32 {
 	v := b.level(name)
 	b.newLevel(v)
@@ -53,10 +53,10 @@ func (b *BDD) projection(name int32) int32 {
 	return p
 }
 
-//line bdd.gw:85
+//line bdd.gw:92
 func (b *BDD) Zero() Func { return b.wrap(botsink) }
 
-//line bdd.gw:86
+//line bdd.gw:93
 func (b *BDD) One() Func { return b.wrap(topsink) }
 
 func (b *BDD) Var(k int) Func {
@@ -64,7 +64,7 @@ func (b *BDD) Var(k int) Func {
 	return b.wrap(b.projection(int32(k)))
 }
 
-//line bdd.gw:120
+//line bdd.gw:130
 func (b *BDD) binary(op int32, f, g Func) Func {
 	p, q := b.node(f), b.node(g)
 	b.drain()
@@ -95,28 +95,28 @@ func (b *BDD) binaryRec(op, f, g int32) int32 {
 	return b.existRec(f, g)
 }
 
-//line bdd.gw:153
+//line bdd.gw:164
 func (b *BDD) And(f, g Func) Func { return b.binary(opAnd, f, g) }
 
-//line bdd.gw:154
+//line bdd.gw:165
 func (b *BDD) Or(f, g Func) Func { return b.binary(opOr, f, g) }
 
-//line bdd.gw:155
+//line bdd.gw:166
 func (b *BDD) Xor(f, g Func) Func { return b.binary(opXor, f, g) }
 
 func (b *BDD) Butnot(f, g Func) Func { return b.binary(opButnot, f, g) }
 
-//line bdd.gw:158
+//line bdd.gw:169
 func (b *BDD) Notbut(f, g Func) Func { return b.binary(opNotbut, f, g) }
 
-//line bdd.gw:163
+//line bdd.gw:174
 func (b *BDD) Not(f Func) Func {
 	p := b.node(f)
 	b.drain()
 	return b.wrap(b.xorRec(topsink, p))
 }
 
-//line bdd.gw:176
+//line bdd.gw:188
 func (b *BDD) andRec(f, g int32) int32 {
 	if f == g {
 		b.ref(f)
@@ -136,7 +136,7 @@ func (b *BDD) andRec(f, g int32) int32 {
 		return r
 	}
 
-//line bdd.gw:212
+//line bdd.gw:226
 	v := min(b.mem[f].lvl, b.mem[g].lvl)
 	f0, f1, g0, g1 := f, f, g, g
 	if b.mem[f].lvl == v {
@@ -146,17 +146,17 @@ func (b *BDD) andRec(f, g int32) int32 {
 		g0, g1 = b.mem[g].lo, b.mem[g].hi
 	}
 
-//line bdd.gw:203
+//line bdd.gw:216
 	r0 := b.andRec(f0, g0)
 	r1 := b.andRec(f1, g1)
 	r := b.uniqueFind(v, r0, r1)
 	b.cacheInsert(f, g, opAnd, r)
 	return r
 
-//line bdd.gw:195
+//line bdd.gw:207
 }
 
-//line bdd.gw:224
+//line bdd.gw:239
 func (b *BDD) orRec(f, g int32) int32 {
 	if f == g {
 		b.ref(f)
@@ -176,7 +176,7 @@ func (b *BDD) orRec(f, g int32) int32 {
 		return r
 	}
 
-//line bdd.gw:212
+//line bdd.gw:226
 	v := min(b.mem[f].lvl, b.mem[g].lvl)
 	f0, f1, g0, g1 := f, f, g, g
 	if b.mem[f].lvl == v {
@@ -186,17 +186,17 @@ func (b *BDD) orRec(f, g int32) int32 {
 		g0, g1 = b.mem[g].lo, b.mem[g].hi
 	}
 
-//line bdd.gw:247
+//line bdd.gw:262
 	r0 := b.orRec(f0, g0)
 	r1 := b.orRec(f1, g1)
 	r := b.uniqueFind(v, r0, r1)
 	b.cacheInsert(f, g, opOr, r)
 	return r
 
-//line bdd.gw:243
+//line bdd.gw:258
 }
 
-//line bdd.gw:260
+//line bdd.gw:276
 func (b *BDD) xorRec(f, g int32) int32 {
 	if f == g {
 		return botsink // $f\oplus f=0$
@@ -212,7 +212,7 @@ func (b *BDD) xorRec(f, g int32) int32 {
 		return r
 	}
 
-//line bdd.gw:212
+//line bdd.gw:226
 	v := min(b.mem[f].lvl, b.mem[g].lvl)
 	f0, f1, g0, g1 := f, f, g, g
 	if b.mem[f].lvl == v {
@@ -222,24 +222,24 @@ func (b *BDD) xorRec(f, g int32) int32 {
 		g0, g1 = b.mem[g].lo, b.mem[g].hi
 	}
 
-//line bdd.gw:279
+//line bdd.gw:295
 	r0 := b.xorRec(f0, g0)
 	r1 := b.xorRec(f1, g1)
 	r := b.uniqueFind(v, r0, r1)
 	b.cacheInsert(f, g, opXor, r)
 	return r
 
-//line bdd.gw:275
+//line bdd.gw:291
 }
 
-//line bdd.gw:293
+//line bdd.gw:309
 func (b *BDD) constrainRec(f, g int32) int32 {
 	switch {
 	case g == botsink:
 		return botsink // $f\downarrow0=0$
 	case g == topsink || f <= topsink:
 		b.ref(f)
-		return f // $f\downarrow1=f$, 그리고 $g\ne0$일 때 상수는 그대로
+		return f // $f\downarrow1=f$; and constants don't change if $g\ne0$
 	case f == g:
 		return topsink // $f\downarrow f=1$
 	}
@@ -247,7 +247,7 @@ func (b *BDD) constrainRec(f, g int32) int32 {
 		return r
 	}
 
-//line bdd.gw:212
+//line bdd.gw:226
 	v := min(b.mem[f].lvl, b.mem[g].lvl)
 	f0, f1, g0, g1 := f, f, g, g
 	if b.mem[f].lvl == v {
@@ -257,7 +257,7 @@ func (b *BDD) constrainRec(f, g int32) int32 {
 		g0, g1 = b.mem[g].lo, b.mem[g].hi
 	}
 
-//line bdd.gw:314
+//line bdd.gw:330
 	if b.mem[g].lvl <= b.mem[f].lvl {
 		if g0 == botsink {
 			return b.memo(f, g, opConstrain, b.constrainRec(f1, g1))
@@ -272,15 +272,15 @@ func (b *BDD) constrainRec(f, g int32) int32 {
 	b.cacheInsert(f, g, opConstrain, r)
 	return r
 
-//line bdd.gw:307
+//line bdd.gw:323
 }
 
-//line bdd.gw:347
+//line bdd.gw:367
 func (b *BDD) existRec(f, g int32) int32 {
 	for {
 		if g <= topsink || f <= topsink {
 			b.ref(f)
-			return f // $f\mathbin{\rm E}1=f$, 그리고 상수는 그대로
+			return f // $f\mathbin{\rm E}1=f$; and constants don't change
 		}
 		v, vg := b.mem[f].lvl, b.mem[g].lvl
 		if v > vg {
@@ -291,7 +291,7 @@ func (b *BDD) existRec(f, g int32) int32 {
 			return r
 		}
 
-//line bdd.gw:372
+//line bdd.gw:393
 		g1 := g
 		if vg == v {
 			g1 = b.mem[g].hi
@@ -310,11 +310,11 @@ func (b *BDD) existRec(f, g int32) int32 {
 		}
 		return b.memo(f, g, opExist, r)
 
-//line bdd.gw:362
+//line bdd.gw:382
 	}
 }
 
-//line bdd.gw:393
+//line bdd.gw:415
 func (b *BDD) allRec(f, g int32) int32 {
 	for {
 		if g <= topsink || f <= topsink {
@@ -330,7 +330,7 @@ func (b *BDD) allRec(f, g int32) int32 {
 			return r
 		}
 
-//line bdd.gw:412
+//line bdd.gw:434
 		g1 := g
 		if vg == v {
 			g1 = b.mem[g].hi
@@ -349,18 +349,18 @@ func (b *BDD) allRec(f, g int32) int32 {
 		}
 		return b.memo(f, g, opAll, r)
 
-//line bdd.gw:408
+//line bdd.gw:430
 	}
 }
 
-//line bdd.gw:433
+//line bdd.gw:456
 func (b *BDD) diffRec(f, g int32) int32 {
 	if g <= topsink {
 		b.ref(f)
 		return f // $f\mathbin{\rm D}1=f$
 	}
 	if f <= topsink {
-		return botsink // 상수는 어느 변수에도 기대지 않는다
+		return botsink // a constant doesn't depend on any variable
 	}
 	v, vg := b.mem[f].lvl, b.mem[g].lvl
 	if v > vg {
@@ -370,7 +370,7 @@ func (b *BDD) diffRec(f, g int32) int32 {
 		return r
 	}
 
-//line bdd.gw:452
+//line bdd.gw:475
 	g1 := g
 	if vg == v {
 		g1 = b.mem[g].hi
@@ -381,16 +381,16 @@ func (b *BDD) diffRec(f, g int32) int32 {
 	if vg > v {
 		r = b.uniqueFind(v, r0, r1)
 	} else {
-		r = b.xorRec(r0, r1) // 미분이 일어나는 자리
+		r = b.xorRec(r0, r1) // differencing happens here
 		b.deref(r0)
 		b.deref(r1)
 	}
 	return b.memo(f, g, opDiff, r)
 
-//line bdd.gw:449
+//line bdd.gw:472
 }
 
-//line bdd.gw:478
+//line bdd.gw:503
 func (b *BDD) yesNoRec(op, f, g int32) int32 {
 	if g <= topsink {
 		b.ref(f)
@@ -407,7 +407,7 @@ func (b *BDD) yesNoRec(op, f, g int32) int32 {
 		return r
 	}
 
-//line bdd.gw:499
+//line bdd.gw:524
 	g1 := g
 	if vg == v {
 		g1 = b.mem[g].hi
@@ -431,26 +431,26 @@ func (b *BDD) yesNoRec(op, f, g int32) int32 {
 	}
 	return b.memo(f, g, op, r)
 
-//line bdd.gw:494
+//line bdd.gw:519
 }
 
-//line bdd.gw:526
+//line bdd.gw:552
 func (b *BDD) Exists(f, g Func) Func { return b.binary(opExist, f, g) }
 
-//line bdd.gw:527
+//line bdd.gw:553
 func (b *BDD) Forall(f, g Func) Func { return b.binary(opAll, f, g) }
 
 func (b *BDD) Diff(f, g Func) Func { return b.binary(opDiff, f, g) }
 
-//line bdd.gw:530
+//line bdd.gw:556
 func (b *BDD) Yes(f, g Func) Func { return b.binary(opYes, f, g) }
 
-//line bdd.gw:531
+//line bdd.gw:557
 func (b *BDD) No(f, g Func) Func { return b.binary(opNo, f, g) }
 
 func (b *BDD) Constrain(f, g Func) Func { return b.binary(opConstrain, f, g) }
 
-//line bdd.gw:558
+//line bdd.gw:586
 func (b *BDD) muxRec(f, g, h int32) int32 {
 	switch {
 	case f <= topsink:
@@ -474,7 +474,7 @@ func (b *BDD) muxRec(f, g, h int32) int32 {
 		return r
 	}
 
-//line bdd.gw:592
+//line bdd.gw:620
 	v := min(b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl)
 	f0, f1, g0, g1, h0, h1 := f, f, g, g, h, h
 	if b.mem[f].lvl == v {
@@ -487,19 +487,19 @@ func (b *BDD) muxRec(f, g, h int32) int32 {
 		h0, h1 = b.mem[h].lo, b.mem[h].hi
 	}
 
-//line bdd.gw:585
+//line bdd.gw:613
 	r0 := b.muxRec(f0, g0, h0)
 	r1 := b.muxRec(f1, g1, h1)
 	r := b.uniqueFind(v, r0, r1)
 	return b.memo(f, g, ternKey(h, ternMux), r)
 
-//line bdd.gw:581
+//line bdd.gw:609
 }
 
-//line bdd.gw:608
+//line bdd.gw:637
 func (b *BDD) medRec(f, g, h int32) int32 {
 
-//line bdd.gw:630
+//line bdd.gw:659
 	if f > g {
 		f, g = g, f
 	}
@@ -510,7 +510,7 @@ func (b *BDD) medRec(f, g, h int32) int32 {
 		f, g = g, f
 	}
 
-//line bdd.gw:610
+//line bdd.gw:639
 	switch {
 	case f <= topsink:
 		if f == topsink {
@@ -528,7 +528,7 @@ func (b *BDD) medRec(f, g, h int32) int32 {
 		return r
 	}
 
-//line bdd.gw:592
+//line bdd.gw:620
 	v := min(b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl)
 	f0, f1, g0, g1, h0, h1 := f, f, g, g, h, h
 	if b.mem[f].lvl == v {
@@ -541,19 +541,19 @@ func (b *BDD) medRec(f, g, h int32) int32 {
 		h0, h1 = b.mem[h].lo, b.mem[h].hi
 	}
 
-//line bdd.gw:642
+//line bdd.gw:671
 	r0 := b.medRec(f0, g0, h0)
 	r1 := b.medRec(f1, g1, h1)
 	r := b.uniqueFind(v, r0, r1)
 	return b.memo(f, g, ternKey(h, ternMed), r)
 
-//line bdd.gw:627
+//line bdd.gw:656
 }
 
-//line bdd.gw:650
+//line bdd.gw:679
 func (b *BDD) andAndRec(f, g, h int32) int32 {
 
-//line bdd.gw:630
+//line bdd.gw:659
 	if f > g {
 		f, g = g, f
 	}
@@ -564,7 +564,7 @@ func (b *BDD) andAndRec(f, g, h int32) int32 {
 		f, g = g, f
 	}
 
-//line bdd.gw:652
+//line bdd.gw:681
 	switch {
 	case f <= topsink:
 		if f == topsink {
@@ -580,7 +580,7 @@ func (b *BDD) andAndRec(f, g, h int32) int32 {
 		return r
 	}
 
-//line bdd.gw:592
+//line bdd.gw:620
 	v := min(b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl)
 	f0, f1, g0, g1, h0, h1 := f, f, g, g, h, h
 	if b.mem[f].lvl == v {
@@ -593,16 +593,16 @@ func (b *BDD) andAndRec(f, g, h int32) int32 {
 		h0, h1 = b.mem[h].lo, b.mem[h].hi
 	}
 
-//line bdd.gw:671
+//line bdd.gw:700
 	r0 := b.andAndRec(f0, g0, h0)
 	r1 := b.andAndRec(f1, g1, h1)
 	r := b.uniqueFind(v, r0, r1)
 	return b.memo(f, g, ternKey(h, ternAndAnd), r)
 
-//line bdd.gw:667
+//line bdd.gw:696
 }
 
-//line bdd.gw:681
+//line bdd.gw:710
 func (b *BDD) andExistRec(f, g, h int32) int32 {
 	for {
 		switch {
@@ -625,11 +625,11 @@ func (b *BDD) andExistRec(f, g, h int32) int32 {
 		}
 		v := min(b.mem[f].lvl, b.mem[g].lvl)
 		if v > b.mem[h].lvl {
-			h = b.mem[h].hi // |f|와 |g|가 |h|의 꼭대기 변수에 기대지 않는다
+			h = b.mem[h].hi // |f| and |g| don't depend on |h|'s top variable
 			continue
 		}
 
-//line bdd.gw:711
+//line bdd.gw:740
 		vh := b.mem[h].lvl
 		f0, f1, g0, g1, h1 := f, f, g, g, h
 		if b.mem[f].lvl == v {
@@ -648,18 +648,18 @@ func (b *BDD) andExistRec(f, g, h int32) int32 {
 				r = b.uniqueFind(v, r, r1)
 			} else {
 				r0 := r
-				r = b.orRec(r0, r1) // 존재 한정이 일어나는 자리
+				r = b.orRec(r0, r1) // existential quantification happens here
 				b.deref(r0)
 				b.deref(r1)
 			}
 		}
 		return b.memo(f, g, ternKey(h, ternAndExist), r)
 
-//line bdd.gw:707
+//line bdd.gw:736
 	}
 }
 
-//line bdd.gw:740
+//line bdd.gw:770
 func (b *BDD) ternary(op int32, f, g, h Func) Func {
 	p, q, s := b.node(f), b.node(g), b.node(h)
 	b.drain()
@@ -676,21 +676,21 @@ func (b *BDD) ternary(op int32, f, g, h Func) Func {
 
 func (b *BDD) Ite(f, g, h Func) Func { return b.ternary(ternMux, f, g, h) }
 
-//line bdd.gw:755
+//line bdd.gw:785
 func (b *BDD) Median(f, g, h Func) Func { return b.ternary(ternMed, f, g, h) }
 
-//line bdd.gw:756
+//line bdd.gw:786
 func (b *BDD) And3(f, g, h Func) Func { return b.ternary(ternAndAnd, f, g, h) }
 
-//line bdd.gw:757
+//line bdd.gw:787
 func (b *BDD) AndExists(f, g, h Func) Func {
 	return b.ternary(ternAndExist, f, g, h)
 }
 
-//line bdd.gw:787
+//line bdd.gw:821
 func (b *BDD) setRepl(name, q int32) {
 	if b.stamp == ^uint32(0) {
-		b.collectGarbage(true) // 도장이 한 바퀴 돌았다 (그럴 성싶지 않지만)
+		b.collectGarbage(true) // the stamp is about to wrap around (unlikely!)
 	}
 	v := b.level(name)
 	b.newLevel(v)
@@ -705,7 +705,7 @@ func (b *BDD) setRepl(name, q int32) {
 	if q != null {
 		b.ref(q)
 
-//line bdd.gw:831
+//line bdd.gw:865
 		if !b.stampChg {
 			b.stampChg = true
 			b.stamp++
@@ -715,14 +715,14 @@ func (b *BDD) setRepl(name, q int32) {
 			v--
 		}
 
-//line bdd.gw:804
+//line bdd.gw:838
 		return
 	}
 
-//line bdd.gw:810
+//line bdd.gw:844
 	if v+1 < int32(len(b.vars)) && b.vars[v+1].stamp != 0 {
 
-//line bdd.gw:831
+//line bdd.gw:865
 		if !b.stampChg {
 			b.stampChg = true
 			b.stamp++
@@ -732,7 +732,7 @@ func (b *BDD) setRepl(name, q int32) {
 			v--
 		}
 
-//line bdd.gw:812
+//line bdd.gw:846
 		return
 	}
 	for v >= 0 && b.vars[v].repl == null {
@@ -741,7 +741,7 @@ func (b *BDD) setRepl(name, q int32) {
 	}
 	if v >= 0 {
 
-//line bdd.gw:831
+//line bdd.gw:865
 		if !b.stampChg {
 			b.stampChg = true
 			b.stamp++
@@ -751,7 +751,7 @@ func (b *BDD) setRepl(name, q int32) {
 			v--
 		}
 
-//line bdd.gw:820
+//line bdd.gw:854
 		return
 	}
 	if b.stampChg {
@@ -759,10 +759,10 @@ func (b *BDD) setRepl(name, q int32) {
 	}
 	b.stampChg = false
 
-//line bdd.gw:807
+//line bdd.gw:841
 }
 
-//line bdd.gw:842
+//line bdd.gw:876
 func (b *BDD) composeRec(f int32) int32 {
 	if f <= topsink {
 		return f
@@ -770,29 +770,29 @@ func (b *BDD) composeRec(f int32) int32 {
 	vf := b.mem[f].lvl
 	if b.vars[vf].stamp == 0 {
 		b.ref(f)
-		return f // |f|는 어떤 $y$에도 기대지 않는다
+		return f // |f| doesn't depend on any of the $y$'s
 	}
 	stamp := int32(b.vars[vf].stamp)
 	if r := b.cacheLookup(f, stamp, 0); r != null {
 		return r
 	}
 
-//line bdd.gw:862
+//line bdd.gw:897
 	r0 := b.composeRec(b.mem[f].lo)
 	r1 := b.composeRec(b.mem[f].hi)
 	y := b.vars[vf].repl
 	if y == null {
 		y = b.vars[vf].proj
 	}
-	r := b.muxRec(y, r1, r0) // 치환이 일어나는 자리
+	r := b.muxRec(y, r1, r0) // replacement happens here
 	b.deref(r0)
 	b.deref(r1)
 	return b.memo(f, stamp, 0, r)
 
-//line bdd.gw:856
+//line bdd.gw:890
 }
 
-//line bdd.gw:878
+//line bdd.gw:914
 func (b *BDD) Compose(f Func, y map[int]Func) Func {
 	p := b.node(f)
 	names := make([]int32, 0, len(y))
@@ -813,7 +813,7 @@ func (b *BDD) Compose(f Func, y map[int]Func) Func {
 	return b.wrap(r)
 }
 
-//line bdd.gw:911
+//line bdd.gw:949
 func (b *BDD) Count(f Func) *big.Int {
 	p := b.node(f)
 	b.drain()
@@ -838,14 +838,14 @@ func (b *BDD) countRec(p int32, rk []int32, seen map[int32]*big.Int) *big.Int {
 	return c
 }
 
-//line bdd.gw:939
+//line bdd.gw:976
 func (b *BDD) Size(f Func) int {
 	seen := map[int32]bool{}
 	b.reach(b.node(f), seen)
 	return len(seen)
 }
 
-//line bdd.gw:949
+//line bdd.gw:987
 func (b *BDD) Profile(f Func) []int {
 	seen := map[int32]bool{}
 	b.reach(b.node(f), seen)
@@ -877,7 +877,7 @@ func (b *BDD) Support(f Func) []int {
 	return out
 }
 
-//line bdd.gw:983
+//line bdd.gw:1021
 func (b *BDD) Eval(f Func, x []bool) bool {
 	p := b.node(f)
 	for p > topsink {
@@ -891,7 +891,7 @@ func (b *BDD) Eval(f Func, x []bool) bool {
 	return p == topsink
 }
 
-//line bdd.gw:1004
+//line bdd.gw:1042
 func (b *BDD) All(f Func) iter.Seq[[]bool] {
 	p := b.node(f)
 	b.drain()
@@ -907,7 +907,7 @@ func (b *BDD) All(f Func) iter.Seq[[]bool] {
 	}
 }
 
-//line bdd.gw:1022
+//line bdd.gw:1061
 func (b *BDD) walkAll(p int32, i int, lv, names []int32, x []bool,
 	yield func([]bool) bool) bool {
 	switch {
@@ -928,7 +928,7 @@ func (b *BDD) walkAll(p int32, i int, lv, names []int32, x []bool,
 	return b.walkAll(hi, i+1, lv, names, x, yield)
 }
 
-//line bdd.gw:1047
+//line bdd.gw:1087
 func (b *BDD) Random(f Func, rnd *rand.Rand) ([]bool, bool) {
 	p := b.node(f)
 	b.drain()
@@ -940,7 +940,7 @@ func (b *BDD) Random(f Func, rnd *rand.Rand) ([]bool, bool) {
 		return nil, false
 	}
 
-//line bdd.gw:1061
+//line bdd.gw:1101
 	width := 0
 	for _, v := range lv {
 		width = max(width, int(b.vars[v].name)+1)
@@ -949,7 +949,7 @@ func (b *BDD) Random(f Func, rnd *rand.Rand) ([]bool, bool) {
 	for _, v := range lv {
 		name := b.vars[v].name
 		if b.mem[p].lvl != v {
-			x[name] = rnd.IntN(2) == 1 // 상관없는 변수
+			x[name] = rnd.IntN(2) == 1 // this variable doesn't matter
 			continue
 		}
 		rp := rankOf(rk, v)
@@ -968,5 +968,5 @@ func (b *BDD) Random(f Func, rnd *rand.Rand) ([]bool, bool) {
 	}
 	return x, true
 
-//line bdd.gw:1058
+//line bdd.gw:1098
 }
