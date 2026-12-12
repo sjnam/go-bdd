@@ -1,29 +1,32 @@
-\input kotexgweb
-
-\def\title{N-퀸}
+\def\title{N-QUEENS}
 
 @s Func int
 @s BDD int
 
-@* 들어가며.
-서로 잡아먹지 못하게 퀸 $n$개를 $n\times n$ 판에 놓는 문제다. 1848년에
-Max Bezzel이 여덟 개짜리를 내놓았고, 이태 뒤 Franz Nauck이 92가지 답을
-찾아냈다. 가우스도 이 문제를 만지작거렸는데 처음에는 76가지만 세었다고 한다.
+@* Introduction.
+The problem is to put $n$ queens on an $n\times n$ board so that no two of
+them attack each other. Max Bezzel posed it for eight queens in 1848, and two
+years later Franz Nauck found all 92 solutions. Gauss toyed with the problem
+too; they say that he counted only 76 at first.
 @^Bezzel, Max@>
 @^Nauck, Franz@>
 @^Gauss, Carl Friedrich@>
 
-이런 문제를 푸는 곧은 길은 되짚기(backtracking)다. 한 행씩 놓아 보고 막히면
-물러선다. 그런데 여기서는 일부러 먼 길로 간다. 칸마다 변수를 하나씩 두고
-조건을 죄다 BDD로 엮은 다음, 그 BDD에게 답이 몇 개냐고 묻는 것이다.
+The straightforward way to solve such a problem is backtracking: We place one
+row at a time, and retreat when we get stuck. But here I take the long way
+around on purpose. I give every cell a variable of its own, weave all of the
+conditions together into a BDD, and then ask that BDD how many solutions
+there are.
 
-먼 길을 가는 까닭이 있다. 되짚기는 답을 {\it 하나씩\/} 세지만, BDD는
-조건을 다 엮고 나면 답을 하나도 늘어놓지 않고 개수를 알려 준다. 답이
-$2^{60}$개라도 마찬가지다. 값은 조건을 엮는 데 다 치르고, 세는 것은 거저다.
-@^되짚기@>
+There's a reason to go the long way. Backtracking counts the solutions {\it
+one by one}, but a BDD, once the conditions have been woven in, tells us how
+many there are without listing a single one. It makes no difference if there
+are $2^{60}$ of them. We pay the whole price while weaving; the counting
+is free.
+@^backtracking@>
 
-@ 이 프로그램은 옆집 BDD 패키지를 가져다 쓴다. 뼈대는 세 걸음이다.
-명령줄을 읽고, 조건을 엮고, 세어 본다.
+@ This program uses the BDD package from next door. The skeleton has three
+steps: Read the command line, weave the conditions, and count.
 @c
 package main
 
@@ -35,31 +38,33 @@ import (
 )
 
 func main() {
-	@<명령줄을 읽는다@>@;
-	@<조건을 BDD로 엮는다@>@;
-	@<세어 보고 몇 가지를 그린다@>@;
+	@<Read the command line@>@;
+	@<Weave the conditions into a BDD@>@;
+	@<Count the solutions and draw a few of them@>@;
 }
 
-@ 판의 크기 말고 두 가지를 더 받는다. 변수 차례를 체질해 볼 것인가와,
-답을 몇 개나 그려 볼 것인가.
-@<명령줄을 읽는다@>=
-n := flag.Int("n", 8, "판의 크기")
-sift := flag.Bool("sift", false, "변수 차례를 체질해 본다")
-show := flag.Int("show", 0, "해를 이만큼 그려 본다")
+@ Besides the size of the board we accept two more things: whether to try
+sifting the variable order, and how many solutions to draw.
+@<Read the command line@>=
+n := flag.Int("n", 8, "size of the board")
+sift := flag.Bool("sift", false, "try sifting the variable order")
+show := flag.Int("show", 0, "draw this many solutions")
 flag.Parse()
 
-@* 조건 엮기.
-칸 $(i,j)$마다 변수 $x_{ni+j}$를 하나 둔다. 그 변수가 참이라는 것은 그 칸에
-퀸이 있다는 뜻이다. 그러면 조건은 둘로 적힌다.
+@* Weaving the conditions.
+Every cell $(i,j)$ gets a variable $x_{ni+j}$, which is true when there's a
+queen in that cell. Then two conditions suffice.
 
-첫째, 행마다 적어도 하나는 있어야 한다. 퀸이 $n$개이고 행이 $n$개이니
-한 행에 둘 이상 놓일 수 없다면(둘째 조건이 그것을 막는다) 행마다 정확히
-하나씩이어야 한다. 그러니 ``적어도 하나''만 적어도 넉넉하다.
+First, every row must have at least one queen. There are $n$ queens and $n$
+rows, so if no row can hold two or more (and the second condition sees to
+that), every row must have exactly one. That's why it's enough to say ``at
+least one.''
 
-둘째, 서로 잡아먹는 두 칸에 함께 놓일 수 없다. 같은 행, 같은 열, 그리고
-두 대각선이다. 칸 $(i,j)$와 $(k,l)$이 서로 잡는 것은
-$i=k$이거나 $j=l$이거나 $i-j=k-l$이거나 $i+j=k+l$일 때다.
-@<조건을 BDD로 엮는다@>=
+Second, two cells that attack each other can't both be occupied. They might
+share a row, a column, or a diagonal in either direction. In other words,
+cells $(i,j)$ and $(k,l)$ attack each other when $i=k$ or $j=l$ or
+$i-j=k-l$ or $i+j=k+l$.
+@<Weave the conditions into a BDD@>=
 b := bdd.New()
 x := make([]bdd.Func, *n**n)
 for i := range x {
@@ -67,13 +72,14 @@ for i := range x {
 }
 at := func(i, j int) bdd.Func { return x[i**n+j] }
 f := b.One()
-@<행마다 적어도 하나@>@;
-@<서로 잡는 두 칸은 함께 놓일 수 없다@>@;
+@<Put at least one queen in every row@>@;
+@<Forbid two queens to attack each other@>@;
 
-@ 변수를 미리 다 만들어 두는 것을 눈여겨보자. BDD는 변수를 부를 때 만들지만,
-여기서는 칸의 차례가 곧 변수의 차례가 되기를 바란다. 행 우선으로 죽 훑어
-만들어 두면 같은 행의 칸들이 이웃하게 되고, 그래야 BDD가 작아진다.
-@<행마다 적어도 하나@>=
+@ Notice that we made all of the variables in advance. The BDD package creates
+a variable when it's first called for, but here we want the order of the
+cells to be the order of the variables. If we sweep through them row by row,
+the cells of a row become neighbors, and that's what keeps the BDD small.
+@<Put at least one queen in every row@>=
 for i := 0; i < *n; i++ {
 	row := b.Zero()
 	for j := 0; j < *n; j++ {
@@ -82,9 +88,9 @@ for i := 0; i < *n; i++ {
 	f = b.And(f, row)
 }
 
-@ 네 겹 반복문이 칸 짝을 모두 훑는다. 같은 짝을 두 번 보지 않도록 첨자가
-작은 쪽만 앞에 놓는다.
-@<서로 잡는 두 칸은 함께 놓일 수 없다@>=
+@ Four nested loops run through all pairs of cells. In order not to see the
+same pair twice, we insist that the cell with the smaller index come first.
+@<Forbid two queens to attack each other@>=
 for i := 0; i < *n; i++ {
 	for j := 0; j < *n; j++ {
 		for k := i; k < *n; k++ {
@@ -100,26 +106,33 @@ for i := 0; i < *n; i++ {
 	}
 }
 
-@* 세기와 그리기.
-다 엮었으면 물어보는 일만 남는다. 노드가 몇 개인지, 그리고 답이 몇 개인지.
+@* Counting and drawing.
+Once everything is woven together, there's nothing left to do but ask: How
+many nodes are there, and how many solutions?
 
-체질을 시켜 보면 재미있다. 행 우선 차례가 이미 꽤 좋아서 크게 줄지는
-않지만, 줄기는 줄어든다. 조건이 행 안에서 촘촘하고 행 사이로는 대각선을
-따라 성기게 걸쳐 있는 모양이라, 어느 차례를 잡아도 이 문제의 BDD는 그리
-작아지지 않는다.
-@<세어 보고 몇 가지를 그린다@>=
-fmt.Printf("노드 %d개, %v\n", b.Size(f), b.Stats())
+It's fun to try sifting. The row-by-row order is already pretty good, so we
+shouldn't expect much: With eight queens the BDD usually goes from 2453 nodes
+to somewhere between 2300 and 2500, and with four or five queens it even grows
+a little. (Sifting tries to shrink the whole BDD base, not just~|f|. That base
+may still contain intermediate results that \GO/'s garbage collector hasn't
+gotten around to yet, so the numbers can change from one run to the next.)
+The conditions are dense within a row, and sparse between rows, where they
+stretch along the columns and diagonals. So I don't think the BDD for this
+problem gets very small, no matter what order we choose.
+@<Count the solutions and draw a few of them@>=
+fmt.Printf("%d nodes, %v\n", b.Size(f), b.Stats())
 if *sift {
 	b.SiftAll()
-	fmt.Printf("체질 뒤 노드 %d개\n", b.Size(f))
+	fmt.Printf("%d nodes after sifting\n", b.Size(f))
 }
-fmt.Printf("%d-퀸의 해: %v\n", *n, b.Count(f))
-@<해를 몇 가지 그려 본다@>@;
+fmt.Printf("solutions to the %d-queens problem: %v\n", *n, b.Count(f))
+@<Draw a few solutions@>@;
 
-@ 열거는 반복자로 나온다. 원하는 만큼만 받고 빠져나오면 훑기도 거기서
-멈춘다. 배정은 변수 이름으로 첨자를 매긴 배열이니, 칸 $(i,j)$를 보려면
-$ni+j$번을 보면 된다.
-@<해를 몇 가지 그려 본다@>=
+@ The solutions come to us from an iterator. If we take only as many as we
+want and then break out of the loop, the traversal stops there too. An
+assignment is an array indexed by the names of the variables, so to look at
+cell $(i,j)$ we look at element $ni+j$.
+@<Draw a few solutions@>=
 seen := 0
 for sol := range b.All(f) {
 	if seen++; seen > *show {
@@ -138,4 +151,4 @@ for sol := range b.All(f) {
 	fmt.Println()
 }
 
-@* 색인.
+@* Index.
