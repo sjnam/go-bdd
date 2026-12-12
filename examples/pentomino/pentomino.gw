@@ -1,20 +1,25 @@
-\input kotexgweb
 \input luamplib.sty
 
-\def\title{펜토미노 타일링}
+\def\title{PENTOMINO TILINGS}
 
 @s Func int
 @s ZDD int
 
-@* 들어가며.
-정사각형 다섯 개를 변끼리 붙여 만들 수 있는 모양은 뒤집고 돌린 것을 같다고
-치면 열두 가지다. 이것이 {\it 펜토미노\/}이고, 열두 조각을 모두 써서
-$6\times10$ 직사각형을 덮는 방법은 2339가지다. 판을 돌리고 뒤집은 것까지
-따로 세면 네 배인 9356가지가 된다. 1960년에 Solomon Golomb이 이 조각들에
-이름을 붙였고, Dana Scott이 이듬해에 컴퓨터로 $8\times8$ 판의 답을 세었다.
+@* Introduction.
+Five unit squares can be joined edge to edge in twelve different ways, if we
+don't distinguish between shapes that are rotations or reflections of each
+other. Those are the {\it pentominoes}, and there are 2339 ways to fill a
+$6\times10$ rectangle with one of each. (The count is four times as large,
+namely 9356, if we consider the tilings to be different when the board is
+rotated or reflected.) Solomon Golomb gave these pieces their name in 1953.
+Dana Scott put a computer to work on them in 1958, and found all solutions for
+an $8\times8$ board without its four central cells; the number 2339 was found
+in 1960 by C.~B. and Jenifer Haselgrove.
 @^Golomb, Solomon Wolf@>
 @^Scott, Dana Stewart@>
-@^펜토미노@>
+@^Haselgrove, Colin Brian@>
+@^Haselgrove, Jenifer@>
+@^pentominoes@>
 
 $$\mplibcode
 beginfig(1);
@@ -55,31 +60,35 @@ endfor
 endfig;
 \endmplibcode$$
 
-@ 이런 문제를 {\it 정확 피복\/}이라 한다. 항목이 있고 선택지가 있는데,
-선택지 몇 개를 골라 항목 하나하나를 {\it 꼭 한 번씩\/} 덮으라는 것이다.
-여기서 항목은 판의 예순 칸과 열두 조각이고, 선택지는 조각 하나를 판 어딘가에
-놓는 방법 하나다. 커누스는 이 문제를 푸는 데 평생 공을 들였고 춤추는 링크와
-춤추는 칸이 거기서 나왔다.
-@^정확 피복@>
+@ A problem like this is called an {\it exact cover problem}. There are items
+and there are options, and we're supposed to choose some of the options in such
+a way that every item is covered {\it exactly once}. In our case the items are
+the sixty cells of the board together with the twelve pieces; an option is a
+way to place one of the pieces somewhere on the board. Knuth has devoted many
+years to the solution of such problems, and they're where dancing links and
+dancing cells come from.
+@^exact cover@>
 @^Knuth, Donald Ervin@>
 
-@ 되짚기로 푸는 것과 여기서 하는 일은 목표가 다르다. 되짚기는 답을 하나씩
-뱉는다. 9356가지를 다 받으려면 9356번 받아야 하고, 받고 나면 손에 남는 것은
-답 목록뿐이다. 여기서는 답을 하나도 그리지 않고 {\it 답 전체를 한 덩어리로\/}
-짓는다. 그 덩어리가 ZDD 26984마디다. 손에 쥐고 나면 세는 것도, 균등하게 하나
-뽑는 것도, 조건을 더 거는 것도 거저다. 특히 균등 추출은 되짚기로는 하기
-어려운 일이다---미리 세어 두지 않으면 어느 답을 뽑아야 고른지 알 수 없기
-때문이다.
+@ What we're going to do here has a different goal from backtracking. A
+backtrack program spits out the solutions one by one. To get all 9356 of them
+we have to receive 9356 solutions, and then a list of solutions is all that we
+have. Here we'll construct {\it the whole set of solutions in one lump},
+without drawing a single one. And the lump is a ZDD with 26984 nodes. Once we
+have it in our hands, it's easy to count the solutions, or to choose one of
+them uniformly at random, or to impose further conditions. Uniform sampling, in
+particular, is hard to do with backtracking; unless we've counted the solutions
+beforehand, we have no idea how to be fair.
 
-부르는 법은 이렇다.
+Here's how to run the program:
 $$\vbox{\halign{\.{#}\hfil\cr
 go run .\cr
 go run . -m 6 -n 10\cr
 go run . -m 6 -n 10 -random\cr
 go run . -m 3 -n 20 -show 8\cr}}$$
-기본값인 $5\times12$는 2초에 끝나고 메모리를 230메가바이트쯤 쓴다. 이름난
-$6\times10$은 8초가 걸리고 1.7기가바이트를 쓴다---왜 그렇게 먹는지는
-뒤에서 이야기한다.
+The default board, $5\times12$, is finished in two seconds and uses about 230
+megabytes of memory. The famous $6\times10$ takes eight or nine seconds and
+about one and a half gigabytes. Later we'll see why it's so hungry.
 @c
 package main
 
@@ -92,40 +101,41 @@ import (
 	"github.com/sjnam/bdd"
 )
 
-@<자료 구조@>
+@<Data structures@>
 
-@<함수들@>
+@<Functions@>
 
 func main() {
-	@<명령줄을 읽는다@>@;
-	@<놓을 수 있는 자리를 모두 모은다@>@;
-	@<프런티어로 덮기의 족을 짓는다@>@;
-	@<조각마다 하나씩이라는 조건을 건다@>@;
-	@<세고 뽑고 그린다@>@;
+	@<Read the command line@>@;
+	@<Collect all possible placements@>@;
+	@<Build the family of coverings with a frontier@>@;
+	@<Require each piece to be used once@>@;
+	@<Count, sample, and draw@>@;
 }
 
-@ 조각이 열둘에 한 조각이 다섯 칸이니 판은 예순 칸이어야 한다. 짧은 쪽을
-행으로 삼는 것이 중요한데, 그 까닭은 곧 나온다.
-@<명령줄을 읽는다@>=
-rows := flag.Int("m", 5, "판의 행 수")
-cols := flag.Int("n", 12, "판의 열 수")
-show := flag.Int("show", 0, "답을 이만큼 그려 본다")
-pick := flag.Bool("random", false, "답 하나를 균등하게 뽑아 그린다")
+@ Twelve pieces with five cells each make sixty cells, so that's what the board
+must have. It's important to let the short side be the rows; the reason will
+become clear soon.
+@<Read the command line@>=
+rows := flag.Int("m", 5, "number of rows")
+cols := flag.Int("n", 12, "number of columns")
+show := flag.Int("show", 0, "draw this many solutions")
+pick := flag.Bool("random", false, "draw one solution, chosen uniformly at random")
 flag.Parse()
 m, n := *rows, *cols
 if m > n {
 	m, n = n, m
 }
 if m*n != 60 {
-	fmt.Println("판이 예순 칸이 아니다:", m, "x", n)
+	fmt.Println("the board doesn't have sixty cells:", m, "x", n)
 	return
 }
 
-@* 열두 조각.
-조각은 왼쪽 위를 원점으로 삼은 칸 다섯 개의 목록으로 적는다. 이름은
-Golomb이 붙인 대로 알파벳 열두 자를 쓴다. 글자 모양이 조각 모양을
-닮았다---\.I는 곧은 막대이고 \.X는 십자다.
-@<자료 구조@>=
+@* The twelve pieces.
+A piece is a list of five cells, with the origin at the upper left. As their
+names we use the twelve letters that Golomb chose, because the pieces look more
+or less like those letters: \.I~is a straight bar, and \.X~is a cross.
+@<Data structures@>=
 var shapes = map[byte][][2]int{
 	'F': {{0, 1}, {0, 2}, {1, 0}, {1, 1}, {2, 1}},
 	'I': {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}},
@@ -143,27 +153,28 @@ var shapes = map[byte][][2]int{
 
 const names = "FILNPTUVWXYZ"
 
-@ 조각마다 돌리고 뒤집어 방향을 만든다. 네 번 돌리고, 뒤집어서 또 네 번
-돌리면 여덟이 나오는데 대칭인 조각은 그보다 적다. \.X는 하나뿐이고 \.I는
-둘, \.F는 여덟이다. 중복을 걸러내려고 왼쪽 위로 당겨 놓고 열쇠를 만들어
-견준다.
-@<놓을 수 있는 자리를 모두 모은다@>=
+@ Each piece is rotated and reflected, to get all of its orientations. If we
+rotate it four times, then flip it and rotate it four times more, we get eight
+of them; but symmetrical pieces have fewer. There's only one for~\.X; there are
+two for~\.I, and eight for~\.F. In order to weed out the duplicates, we push
+each one to the upper left, and compare keys that represent the result.
+@<Collect all possible placements@>=
 var ps []placement
 for pi := 0; pi < 12; pi++ {
 	seen := map[string]bool{}
 	cur := shapes[names[pi]]
 	for t := 0; t < 8; t++ {
-		@<|cur|를 당겨 |norm|과 열쇠 |key|를 얻는다@>@;
+		@<Push |cur| to the corner, obtaining |norm| and its |key|@>@;
 		if !seen[key] {
 			seen[key] = true
-			@<|norm|을 판 곳곳에 놓아 본다@>@;
+			@<Try |norm| everywhere on the board@>@;
 		}
-		@<|cur|를 돌리거나 뒤집는다@>@;
+		@<Rotate or reflect |cur|@>@;
 	}
 }
-@<자리를 첫 칸 차례로 늘어놓는다@>@;
+@<Arrange the placements by their first cells@>@;
 
-@ @<|cur|를 당겨 |norm|과 열쇠 |key|를 얻는다@>=
+@ @<Push |cur| to the corner, obtaining |norm| and its |key|@>=
 mr, mc := 99, 99
 for _, c := range cur {
 	mr, mc = min(mr, c[0]), min(mc, c[1])
@@ -180,10 +191,11 @@ sort.Slice(norm, func(i, j int) bool {
 })
 key := fmt.Sprint(norm)
 
-@ 네 번째 걸음에서만 뒤집고 나머지는 돌린다. 돌리기는 $(r,c)\mapsto(c,-r)$,
-뒤집기는 $(r,c)\mapsto(r,-c)$다. 어차피 다음 걸음에서 왼쪽 위로 당기므로
-음수가 나와도 상관없다.
-@<|cur|를 돌리거나 뒤집는다@>=
+@ The fourth step is a reflection, and all the others are rotations. Rotation
+takes $(r,c)\mapsto(c,-r)$, and reflection takes $(r,c)\mapsto(r,-c)$. We don't
+care if the results are negative, because the next step will push everything to
+the upper left anyway.
+@<Rotate or reflect |cur|@>=
 next := make([][2]int, len(cur))
 for i, c := range cur {
 	if t == 3 {
@@ -194,19 +206,22 @@ for i, c := range cur {
 }
 cur = next
 
-@* 칸 번호와 프런티어.
-여기가 이 프로그램에서 가장 중요한 대목이다. 칸에 번호를 매기는 차례가
-프로그램이 도는지 안 도는지를 가른다.
+@* Cell numbers and the frontier.
+This is the most important part of the program. The order in which we number the
+cells decides whether the program will run in a reasonable time, or not at all.
 
-행 우선으로 매기면 안 된다. $3\times20$ 판에서 세로로 선 조각 하나는
-스무 칸씩 떨어진 칸 셋을 덮는다. 그러면 뒤에서 이야기할 ``상태''가
-마흔 칸에 걸치게 되어 걷잡을 수 없이 불어난다. 처음에 그렇게 짰다가
-$3\times20$---답이 여덟 가지뿐인 판---조차 5분 안에 끝나지 않았다.
+It would be wrong to number them row by row. On the $3\times20$ board, a piece
+that stands upright would cover cells in three rows, and the numbers in
+consecutive rows are 20 apart. Then the ``state,'' which we'll discuss in a
+moment, would extend over forty cells, and the number of states would get out of
+hand. That's how I wrote the program at first; and it couldn't even finish the
+$3\times20$ board, which has only eight solutions, in five minutes.
 
-짧은 쪽을 따라 매기면 된다. 열 우선으로, 곧 $(r,c)$를 $cm+r$번으로
-매기면 조각 하나가 걸치는 칸이 다섯 열 안에 들어온다.
-@^프런티어@>
-@<|norm|을 판 곳곳에 놓아 본다@>=
+The remedy is to number them along the short side. If we go column by column,
+so that cell $(r,c)$ has the number $cm+r$, the cells of each piece lie within
+five consecutive columns.
+@^frontier@>
+@<Try |norm| everywhere on the board@>=
 h, w := 0, 0
 for _, c := range norm {
 	h, w = max(h, c[0]), max(w, c[1])
@@ -225,17 +240,17 @@ for r := 0; r+h < m; r++ {
 	}
 }
 
-@ @<자료 구조@>=
+@ @<Data structures@>=
 type placement struct {
-	piece int    // 어느 조각인가
-	cells []int  // 덮는 칸들, 오름차순
-	mask  uint64 // 같은 것을 비트로
+	piece int    // which piece is it?
+	cells []int  // the cells that it covers, in increasing order
+	mask  uint64 // the same thing in bits
 }
 
-@ 자리를 {\it 첫 칸\/} 차례로 늘어놓는 것이 다음 절의 발판이다. 그러면
-답에 든 자리들이 늘 이 차례대로 나타나고, 각 자리는 그때까지 안 덮인 첫
-칸을 덮는다.
-@<자리를 첫 칸 차례로 늘어놓는다@>=
+@ We arrange the placements by their {\it first cells}; that's the foothold for
+the next chapter. Then the placements of a solution always appear in this order,
+and each of them covers the first cell that hasn't been covered so far.
+@<Arrange the placements by their first cells@>=
 sort.Slice(ps, func(i, j int) bool {
 	if ps[i].cells[0] != ps[j].cells[0] {
 		return ps[i].cells[0] < ps[j].cells[0]
@@ -249,18 +264,20 @@ for c, i := 0, 0; c <= m*n; c++ {
 	}
 	start[c] = i
 }
-fmt.Printf("%d×%d 판: 칸 %d개, 놓을 자리 %d가지\n", m, n, m*n, len(ps))
+fmt.Printf("%dx%d board: %d cells, %d placements\n", m, n, m*n, len(ps))
 
-@* 프런티어로 쌓기.
-ZDD의 원소는 ``자리''다. 답 하나는 자리 열두 개를 고른 것이고, 답 전체는
-그런 모음들의 족이다. 그 족을 밑에서부터 손수 쌓는다.
+@* Building with a frontier.
+The elements of our ZDD are ``placements.'' A solution is a choice of twelve
+placements, and the solutions together form a family of such sets. We're going
+to build that family from the bottom up, with our own hands.
 
-첨자 $i$번 자리를 볼 차례이고 지금까지 덮인 칸이 |covered|라 하자. 안 덮인
-첫 칸을 $c$라 하면, 첫 칸이 $c$보다 앞인 자리는 이제 와서 쓸 수 없다---그
-자리의 첫 칸은 이미 덮여 있으니 겹친다. 그래서 첨자를 |start[c]|까지 건너뛴다.
-거기서도 첫 칸이 $c$보다 뒤라면 칸 $c$를 덮을 자리가 남아 있지 않다는 뜻이니
-죽은 길이다.
-@<자료 구조@>=
+Suppose it's time to look at placement number~|i|, and |covered| is the set of
+cells covered so far. Let $c$ be the first cell that's not covered. A placement
+whose first cell comes before~$c$ is of no use any more, because its first cell
+has already been covered. So we skip ahead to index |start[c]|. And if the first
+cell of the placement that we find there comes after~$c$, nothing is left that
+could cover cell~$c$; we've hit a dead end.
+@<Data structures@>=
 type state struct {
 	i       int
 	covered uint64
@@ -274,11 +291,13 @@ type solver struct {
 	memo  map[state]bdd.Func
 }
 
-@ 재귀는 짧다. 자리 $i$를 안 쓰는 갈래와 쓰는 갈래를 각각 구해 |Build|로
-마디 하나를 짓는다. 쓰는 갈래는 첫 칸이 딱 $c$이고 겹치지 않을 때만 열린다.
-같은 상태를 여러 길로 만날 때마다 다시 세지 않도록 |memo|에 담아 둔다---
-그 나눠 쓰기가 이 방법의 전부다.
-@<함수들@>=
+@ The recursion is short. We find the results of the two branches, one without
+placement~|i| and the other with it, and make a node from them with |Build|. The
+second branch is open only if the first cell is exactly~$c$ and there's no
+overlap. A state can be reached in many ways; we keep its result in |memo|, so
+that we don't work on it again. That kind of sharing is the whole secret of the
+method.
+@<Functions@>=
 func (s *solver) node(st state) bdd.Func {
 	if st.covered == s.full {
 		return s.z.Unit()
@@ -295,10 +314,10 @@ func (s *solver) node(st state) bdd.Func {
 	if f, ok := s.memo[st]; ok {
 		return f
 	}
-	@<두 갈래를 구해 마디를 짓는다@>@;
+	@<Find the two branches and make a node@>@;
 }
 
-@ @<두 갈래를 구해 마디를 짓는다@>=
+@ @<Find the two branches and make a node@>=
 lo := s.node(state{st.i + 1, st.covered})
 hi := s.z.Empty()
 if p := s.ps[st.i]; p.cells[0] == c && st.covered&p.mask == 0 {
@@ -308,31 +327,36 @@ f := s.z.Build(s.z.Elt(st.i), lo, hi)
 s.memo[st] = f
 return f
 
-@ 여기서 눈여겨볼 것이 있다. 이 재귀는 {\it 조각을 거듭 써도 좋다고\/}
-치고 센다. \.X를 두 번 쓰고 \.T를 안 써도 칸만 정확히 덮으면 답으로
-친다. 그런 덮기가 $6\times10$ 판에 78억 4588만 8732가지 있다.
+@ Notice that this recursion lets us {\it use a piece more than once}. Two
+\.X's and no \.T would be perfectly all right, as long as all of the cells are
+covered exactly. The $6\times10$ board has 7,845,888,732 coverings of that kind.
 
-조각 조건을 재귀에 넣으려면 ``어느 조각을 썼나''를 상태에 얹어야 하는데,
-그러면 상태가 최대 $2^{12}$배로 불어난다. 실제로 그렇게 짜서 재어 보니
-$5\times12$ 판에서 상태가 120만 개에서 3157만 개로, 스물여섯 배가 되었다.
-$6\times10$은 4분을 기다려도 끝나지 않았다.
+If we wanted the recursion to obey the condition on pieces, the state would have
+to include the set of pieces already used, and there could be as many as
+$2^{12}$ times more states. I did write it that way once, to see what happens:
+The number of states for the $5\times12$ board went from 1.2~million to
+31.57~million, which is twenty-six times as many; and $6\times10$ wasn't done
+after four minutes of waiting.
 
-그러니 넣지 않는다. 나중에 ZDD 연산으로 걸러내는 편이 훨씬 싸다. 조건을
-{\it 나중에\/} 걸 수 있다는 것이 답 전체를 손에 쥐고 있는 값어치다.
-@<프런티어로 덮기의 족을 짓는다@>=
+So we don't put that condition in. It's much cheaper to filter the coverings
+afterwards, with ZDD operations. When we have the entire set of solutions in
+our hands, we can impose conditions {\it later\/}; and that's what makes it
+worth having.
+@<Build the family of coverings with a frontier@>=
 z := bdd.NewZDD(len(ps))
 s := &solver{z: z, ps: ps, start: start, full: 1<<(m*n) - 1,
 	memo: map[state]bdd.Func{}}
 f := s.node(state{})
-fmt.Printf("조각을 거듭 써도 되는 덮기: 상태 %d개, ZDD %d마디, %v가지\n",
+fmt.Printf("with repeated pieces: %d states, %d ZDD nodes, %v solutions\n",
 	len(s.memo), z.Size(f), z.Count(f))
 
-@* 조각마다 하나씩.
-조각 하나에 대해 ``그 조각의 자리를 정확히 하나 골랐다''는 족은 사슬
-하나로 지어진다. 원소를 아래에서 위로 훑으며 상태 둘을 나란히 끌고 가면
-된다. 아직 하나도 못 골랐다는 상태와 하나 골랐다는 상태다. 못 고른 채로
-끝나면 $\emptyset$이고 하나 고른 채로 끝나면 $\{\emptyset\}$이다.
-@<조각마다 하나씩이라는 조건을 건다@>=
+@* One of each piece.
+The family of all sets that contain ``exactly one placement of a particular
+piece'' can be built as a chain. We run through the elements from bottom to top,
+carrying two states along side by side: In one of them no placement has been
+chosen yet, and in the other one has. If we get to the end without having chosen
+any, the result is $\emptyset$; if we've chosen one, it's $\{\emptyset\}$.
+@<Require each piece to be used once@>=
 for pi := 0; pi < 12; pi++ {
 	none, once := z.Empty(), z.Unit()
 	for v := len(ps) - 1; v >= 0; v-- {
@@ -345,32 +369,34 @@ for pi := 0; pi < 12; pi++ {
 	}
 	f = z.Intersect(f, none)
 }
-fmt.Printf("조각 조건까지: ZDD %d마디, 답 %v가지\n", z.Size(f), z.Count(f))
+fmt.Printf("with one of each piece: %d ZDD nodes, %v solutions\n", z.Size(f), z.Count(f))
 
-@ 조건 열두 개를 걸고 나면 $6\times10$ 판의 ZDD가 26984마디로 줄고 답이
-9356가지로 줄어든다. 78억에서 9356으로 걸러 내는 데 든 시간은 전체의
-절반쯤이다.
+@ After we've imposed those twelve conditions, the ZDD for the $6\times10$ board
+has only 26984 nodes, and 9356 solutions are left. To filter 9356 out of nearly
+eight billion takes about half of the total running time.
 
-메모리를 많이 먹는 것은 ZDD가 아니라 |memo|다. $6\times10$에서 상태가
-740만 개인데 그 하나하나가 손잡이를 붙들고 있으니 1.7기가바이트가 든다.
-정작 결과물인 ZDD는 26984마디, 곧 반 메가바이트도 안 된다. 짓는 동안이
-무겁고 짓고 나면 가벼운 것이 이 방법의 생김새다.
+What eats the memory isn't the ZDD, it's |memo|. There are 7.4 million states in
+the $6\times10$ case, and every one of them holds on to a handle; that's where
+the gigabyte and a half goes. But the ZDD that finally results, with its 26984
+nodes, doesn't even need half a megabyte. That's typical of this method: It's
+heavy while we're building, and light when the building is done.
 
-@* 세고 뽑고 그리기.
-이제 족을 손에 쥐었으니 물어보는 일만 남았다. 답 하나를 균등하게 뽑는
-것부터 해 보자. |Random|은 마디마다 두 갈래에 달린 답의 수를 견주어
-가지를 고르므로, 9356가지 가운데 어느 것이나 똑같은 확률로 나온다.
-되짚기로는 이렇게 못 한다.
-@<세고 뽑고 그린다@>=
+@* Counting, sampling, and drawing.
+Now that the family is in our hands, we need only ask. Let's begin by choosing
+one solution uniformly at random. At every node the |Random| routine compares
+the numbers of solutions that belong to the two branches, and uses them to
+choose one; so each of the 9356 solutions comes out with the same probability.
+That's something that backtracking by itself can't do.
+@<Count, sample, and draw@>=
 if *pick {
 	if sol, ok := z.Random(f, rand.New(rand.NewPCG(20260907, 9))); ok {
 		draw(m, n, ps, sol)
 	}
 }
 
-@ 늘어놓기는 반복자로 나온다. 원하는 만큼만 받고 빠져나오면 훑기도 거기서
-멈춘다.
-@<세고 뽑고 그린다@>=
+@ To list the solutions we have an iterator. If we take only as many as we want
+and then leave the loop, the traversal stops there too.
+@<Count, sample, and draw@>=
 seen := 0
 for sol := range z.Subsets(f) {
 	if seen++; seen > *show {
@@ -379,9 +405,9 @@ for sol := range z.Subsets(f) {
 	draw(m, n, ps, sol)
 }
 
-@ 그리는 일은 칸마다 어느 조각이 덮었는지 적는 것이다. 칸 번호를 열
-우선으로 매겼으니 읽을 때도 그렇게 읽는다.
-@<함수들@>=
+@ To draw a solution, we write into every cell the name of the piece that covers
+it. The cells were numbered column by column, so that's how we read them.
+@<Functions@>=
 func draw(m, n int, ps []placement, sol []int) {
 	g := make([]byte, m*n)
 	for _, i := range sol {
@@ -398,4 +424,4 @@ func draw(m, n int, ps []placement, sol []int) {
 	fmt.Println()
 }
 
-@* 색인.
+@* Index.
