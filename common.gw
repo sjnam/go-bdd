@@ -36,7 +36,7 @@ door---BDDs in \.{bdd.gw}, ZDDs in \.{zdd.gw}---and the reordering of variables,
 which they share, has a place of its own in \.{reorder.gw}. Like Knuth's
 \.{DLX1}, \.{DLX2}, and \.{DLX3}, each of these programs is meant to be readable
 by itself from beginning to end.% This organization is copied directly from my
-%earlier {\it Dancing Cells\/} (\.{github.com/sjnam/dancing-cells}).
+%earlier {\it Dancing Cells\/} (\.{github.com/sjnam/go-dcells}).
 
 @ One thing was thrown away in the translation to \GO/, and it leaves quite a
 large hole. Knuth manages memory by himself. He sets up a giant array called
