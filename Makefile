@@ -1,30 +1,38 @@
-# BDD·ZDD 패키지는 문학적 프로그램이다. .gw 파일만이 원본이고 .go와 .pdf는
-# 모두 생성물이다. `make`는 .gw를 Go로 짜내어 빌드하고, `make pdf`는 조판한다.
+# The BDD and ZDD packages are literate programs. The .gw files are the only
+# source; every .go and .pdf file is generated from them. `make` extracts the Go
+# code and builds it, and `make pdf` typesets the documents.
 #
-# 다만 라이브러리 API의 .go 넷은 저장소에 넣어 두고 clean에서도 빼 둔다.
-# `go get`으로 이 패키지를 가져다 쓰는 쪽에 GWEB을 깔라고 할 수는 없다.
+# But the four .go files of the library are kept in the repository, and `make
+# clean` leaves them alone. People who get this package with `go get` can't be
+# expected to install GWEB.
 #
-#   common.gw   공통의 땅: 노드 배열, 유일 테이블, 캐시, 참조 계수, 쓰레기 수거
-#   bdd.gw      BDD 엔진 (이항·삼항 연산, 한정사, 합성, 세기와 열거)
-#   zdd.gw      ZDD 엔진 (족의 대수, 나눗셈, 대칭 함수, 세기와 열거)
-#   reorder.gw  변수 재정렬 (제자리 맞바꿈과 Rudell의 체질)
+#   common.gw   the common ground: node array, unique tables, cache, reference
+#               counts, garbage collection
+#   bdd.gw      the BDD engine (binary and ternary operations, quantifiers,
+#               composition, counting and enumeration)
+#   zdd.gw      the ZDD engine (algebra of families, division, symmetric
+#               functions, counting and enumeration)
+#   reorder.gw  variable reordering (swap-in-place and Rudell's sifting)
 #
-# examples 아래 아홉도 모두 문학적 프로그램이다.
+# The nine examples are literate programs too.
 #
-#   queens.gw     n-퀸을 BDD로
-#   indep.gw      독립집합을 ZDD로
-#   simpath.gw    격자의 단순 경로를 프런티어 법으로
-#   bddl.gw       커누스의 BDDL/ZDDL 문법을 쓰는 계산기
-#   solitaire.gw  페그 솔리테어를 상징적 도달 가능성으로
-#   order.gw      변수 차례가 BDD 크기를 어떻게 좌우하는가
-#   circuit.gw    가산기 둘의 등가성 증명, 그리고 곱셈기라는 천장
-#   factor.gw     곱의 합 인수분해 (미나토의 나눗셈)
-#   pentomino.gw  펜토미노 타일링, 정확 피복을 ZDD로
+#   queens.gw     n queens, with BDDs
+#   indep.gw      independent sets, with ZDDs
+#   simpath.gw    simple paths in a grid, by the frontier method
+#   bddl.gw       a calculator that uses the syntax of Knuth's BDDL and ZDDL
+#   solitaire.gw  peg solitaire, by symbolic reachability
+#   order.gw      how the variable order affects the size of a BDD
+#   circuit.gw    proving that two adders are equivalent; and multipliers, the
+#                 ceiling of BDDs
+#   factor.gw     factoring sums of products (with Minato's division)
+#   pentomino.gw  pentomino tilings: exact covering with ZDDs
 #
-# 한글 .gw는 kotexgweb을 쓰므로 luatex으로만 조판된다.
+# Five of the examples (circuit, order, pentomino, simpath, solitaire) have
+# figures that are drawn by luamplib, so they can be typeset only with LuaTeX.
+# We use it for everything.
 #
-# GTANGLE/GWEAVE라는 이름을 쓰는 것은 GNU Make에 붙박이로 있는 TANGLE/WEAVE
-# 변수(CWEB 연장을 가리킨다)와 부딪히지 않기 위해서다.
+# The names GTANGLE and GWEAVE keep us out of the way of TANGLE and WEAVE, which
+# are built into GNU Make and refer to the tools of CWEB.
 
 GO      ?= go
 GTANGLE ?= gtangle
@@ -41,7 +49,8 @@ JUNK     := tex pdf idx scn log toc dvi
 
 all: build
 
-# .gw가 바뀌면 Go 원본을 다시 짜낸다. 엔진마다 시험 파일도 함께 나온다.
+# When a .gw file changes, its Go code is extracted again. The test files come
+# out at the same time.
 common.go common_test.go: common.gw
 	$(GTANGLE) $<
 	gofmt -w common.go common_test.go
@@ -58,7 +67,8 @@ reorder.go reorder_test.go: reorder.gw
 	$(GTANGLE) $<
 	gofmt -w reorder.go reorder_test.go
 
-# 예제는 제 디렉터리에서 짜낸다. 정적 패턴 규칙이라 아래의 %-규칙보다 앞선다.
+# Each example is tangled in its own directory. This is a static pattern rule, so
+# it takes precedence over the % rule below.
 $(EXGO): examples/%.go: examples/%.gw
 	cd $(dir $@) && $(GTANGLE) $(notdir $<)
 	gofmt -w $@
@@ -74,7 +84,7 @@ test: tangle $(addsuffix _test.go,$(LIB))
 vet: tangle
 	$(GO) vet ./...
 
-# 조판은 두 번 돌린다. 상호 참조가 두 번째 판에서 맞춰진다.
+# We run TeX twice, because the cross-references are right only the second time.
 pdf: $(addsuffix .pdf,$(LIB)) $(EXPDF)
 
 %.pdf: %.gw
@@ -87,9 +97,10 @@ $(EXPDF): examples/%.pdf: examples/%.gw
 	cd $(dir $@) && $(LUATEX) $(notdir $*).tex
 	cd $(dir $@) && $(LUATEX) $(notdir $*).tex
 
-# clean은 .gw가 만들어 낸 것을 지운다. 라이브러리 API의 .go 넷만은 남긴다 ---
-# 그것은 저장소에 든 것이고, GWEB이 없는 이도 `go build`는 할 수 있어야 한다.
-# 나머지는 `make`(또는 `make tangle`)를 다시 돌리면 도로 생긴다.
+# This removes everything that the .gw files have generated, except the four .go
+# files of the library. Those belong to the repository, and `go build` should work
+# even for people who don't have GWEB. Say `make` (or `make tangle`) to get the
+# rest back.
 clean:
 	rm -f $(addsuffix _test.go,$(LIB))
 	rm -f $(foreach x,$(JUNK),$(addsuffix .$(x),$(LIB)))

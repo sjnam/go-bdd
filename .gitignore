@@ -1,8 +1,10 @@
-# GWEB 문학적 프로그램: .gw 파일만이 원본이고 나머지는 모두 생성물이다.
+# These are GWEB literate programs: The .gw files are the only source, and
+# everything else is generated.
 #
-# 다만 라이브러리 API의 .go 넷(common, bdd, zdd, reorder)은 예외로 저장소에
-# 넣는다. 이 저장소는 `go get`으로 남의 프로그램에 딸려 들어가는데, 그쪽에
-# GWEB을 깔라고 할 수는 없기 때문이다. 시험 파일과 조판 결과는 넣지 않는다.
+# The four .go files of the library (common, bdd, zdd, reorder) are an exception,
+# and they're kept in the repository. This package is pulled into other people's
+# programs by `go get`, and we can't ask them to install GWEB. Test files and
+# typeset documents aren't kept.
 /common_test.go
 /common.tex
 /common.pdf
@@ -32,9 +34,10 @@
 /reorder.log
 /reorder.toc
 
-# examples 아래 넷도 모두 문학적 프로그램이다: .gw만 원본이고 .go는 생성물이다.
-# 라이브러리와 달리 이것들은 저장소에 넣지 않는다 --- 예제를 돌려 보려는 이는
-# 어차피 저장소를 받아 `make`를 돌릴 사람이기 때문이다.
+# The nine programs in examples are literate too: Only the .gw files are sources,
+# and the .go files are generated. Unlike the library, those .go files aren't kept
+# here, because anybody who wants to run the examples will have cloned the
+# repository and can say `make`.
 /examples/queens/queens.go
 /examples/queens/queens.tex
 /examples/queens/queens.pdf

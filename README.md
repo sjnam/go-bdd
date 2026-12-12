@@ -73,7 +73,7 @@ Clone the repository, run `make` once, then run an example with, say,
 
 This package is a literate program. The `.gw` files are the source, so don't edit
 the `.go` files directly. Building requires [GWEB](https://github.com/sjnam/gweb);
-typesetting also requires LuaTeX. The documents are in Korean.
+typesetting also requires LuaTeX.
 
 ```sh
 make          # extract the Go code from the .gw files and build
