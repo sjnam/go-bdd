@@ -11,30 +11,30 @@ import (
 //line zdd.gw:64
 type ZDD struct {
 	base
-	n int32 // 원소의 수
+	n int32 // the number of elements
 }
 
-//line zdd.gw:153
+//line zdd.gw:157
 const (
-	zopAnd     = int32(1)  // 교집합
-	zopButnot  = int32(2)  // 차집합
-	zopProd    = int32(5)  // 결합 $f\sqcup g$
-	zopXor     = int32(6)  // 대칭차
-	zopOr      = int32(7)  // 합집합
-	zopCoprod  = int32(8)  // 만남 $f\sqcap g$
-	zopQuot    = int32(9)  // 몫 $f/g$
-	zopRem     = int32(10) // 나머지 $f\bmod g$
+	zopAnd     = int32(1)  // intersection
+	zopButnot  = int32(2)  // difference
+	zopProd    = int32(5)  // join, $f\sqcup g$
+	zopXor     = int32(6)  // symmetric difference
+	zopOr      = int32(7)  // union
+	zopCoprod  = int32(8)  // meet, $f\sqcap g$
+	zopQuot    = int32(9)  // quotient, $f/g$
+	zopRem     = int32(10) // remainder, $f\bmod g$
 	zopDelta   = int32(11) // $f\mathbin{\Delta}g$
-	zopDisprod = int32(12) // 서로소 결합
+	zopDisprod = int32(12) // disjoint join
 )
 
-//line zdd.gw:720
+//line zdd.gw:733
 const (
 	zternMux   = int32(0) // $f{?}\,g{:}\,h$
 	zternMed   = int32(1) // $\langle fgh\rangle$
 	zternAnd3  = int32(2) // $f\cap g\cap h$
-	zternBuild = int32(3) // 노드 하나를 손수 짓는다
-	zternSym   = int32(4) // 대칭 함수
+	zternBuild = int32(3) // build a single node by hand
+	zternSym   = int32(4) // symmetric functions
 )
 
 //line zdd.gw:78
@@ -42,17 +42,17 @@ func NewZDD(n int) *ZDD {
 	b := &ZDD{n: int32(n)}
 	b.init(true)
 
-//line zdd.gw:96
+//line zdd.gw:98
 	for k := int32(0); k < b.n; k++ {
 		b.newLevel(k)
 		b.vars[k].name, b.vmap = k, append(b.vmap, k)
 	}
-	b.vars = append(b.vars, variable{name: -1, taut: topsink}) // 싱크의 자리
+	b.vars = append(b.vars, variable{name: -1, taut: topsink}) // a place for the sinks
 	b.mem[botsink].lvl, b.mem[topsink].lvl = b.n, b.n
 	p := topsink
 	for k := b.n - 1; k >= 0; k-- {
 		if k < b.n-1 {
-			b.ref(p) // 슬롯이 쥐고 있던 참조에 하나를 더해 둘을 만든다
+			b.ref(p) // one reference was held by the slot; now there are two
 		}
 		r := b.uniqueFind(k, p, p)
 		b.vars[k].taut = r
@@ -64,10 +64,10 @@ func NewZDD(n int) *ZDD {
 	return b
 }
 
-//line zdd.gw:118
+//line zdd.gw:121
 func (b *ZDD) Empty() Func { return b.wrap(botsink) }
 
-//line zdd.gw:119
+//line zdd.gw:122
 func (b *ZDD) Unit() Func { return b.wrap(topsink) }
 
 func (b *ZDD) Universe() Func {
@@ -81,7 +81,7 @@ func (b *ZDD) N() int { return int(b.n) }
 
 func (b *ZDD) taut(v int32) int32 { return b.vars[v].taut }
 
-//line zdd.gw:136
+//line zdd.gw:140
 func (b *ZDD) Elt(k int) Func {
 	b.drain()
 	p := b.vars[b.level(int32(k))].elt
@@ -94,7 +94,7 @@ func (b *ZDD) Var(k int) Func {
 	return b.wrap(b.projection(b.level(int32(k))))
 }
 
-//line zdd.gw:168
+//line zdd.gw:172
 func (b *ZDD) binary(op int32, f, g Func) Func {
 	p, q := b.node(f), b.node(g)
 	b.drain()
@@ -125,7 +125,7 @@ func (b *ZDD) binaryRec(op, f, g int32) int32 {
 	return b.disprodRec(f, g)
 }
 
-//line zdd.gw:206
+//line zdd.gw:210
 func (b *ZDD) andRec(f, g int32) int32 {
 	vf, vg := b.mem[f].lvl, b.mem[g].lvl
 	for vf != vg {
@@ -144,7 +144,7 @@ func (b *ZDD) andRec(f, g int32) int32 {
 		}
 	}
 
-//line zdd.gw:227
+//line zdd.gw:231
 	if f == g {
 		b.ref(f)
 		return f
@@ -167,10 +167,10 @@ func (b *ZDD) andRec(f, g int32) int32 {
 	r1 := b.andRec(b.mem[f].hi, b.mem[g].hi)
 	return b.memo(f, g, zopAnd, b.uniqueFind(vf, r0, r1))
 
-//line zdd.gw:224
+//line zdd.gw:228
 }
 
-//line zdd.gw:254
+//line zdd.gw:258
 func (b *ZDD) orRec(f, g int32) int32 {
 	if f == g {
 		b.ref(f)
@@ -187,7 +187,7 @@ func (b *ZDD) orRec(f, g int32) int32 {
 		return r
 	}
 
-//line zdd.gw:273
+//line zdd.gw:277
 	vf, vg := b.mem[f].lvl, b.mem[g].lvl
 	var v, r0, r1 int32
 	switch {
@@ -215,10 +215,10 @@ func (b *ZDD) orRec(f, g int32) int32 {
 	}
 	return b.memo(f, g, zopOr, b.uniqueFind(v, r0, r1))
 
-//line zdd.gw:270
+//line zdd.gw:274
 }
 
-//line zdd.gw:302
+//line zdd.gw:307
 func (b *ZDD) xorRec(f, g int32) int32 {
 	if f == g {
 		return botsink
@@ -234,7 +234,7 @@ func (b *ZDD) xorRec(f, g int32) int32 {
 		return r
 	}
 
-//line zdd.gw:320
+//line zdd.gw:325
 	vf, vg := b.mem[f].lvl, b.mem[g].lvl
 	var v, r0, r1 int32
 	switch {
@@ -253,10 +253,10 @@ func (b *ZDD) xorRec(f, g int32) int32 {
 	}
 	return b.memo(f, g, zopXor, b.uniqueFind(v, r0, r1))
 
-//line zdd.gw:317
+//line zdd.gw:322
 }
 
-//line zdd.gw:345
+//line zdd.gw:351
 func (b *ZDD) butNotRec(f, g int32) int32 {
 	if f == g || f == botsink {
 		return botsink
@@ -278,7 +278,7 @@ func (b *ZDD) butNotRec(f, g int32) int32 {
 		}
 	}
 
-//line zdd.gw:369
+//line zdd.gw:375
 	if r := b.cacheLookup(f, g, zopButnot); r != null {
 		return r
 	}
@@ -292,22 +292,22 @@ func (b *ZDD) butNotRec(f, g int32) int32 {
 	}
 	return b.memo(f, g, zopButnot, b.uniqueFind(vf, r0, r1))
 
-//line zdd.gw:366
+//line zdd.gw:372
 }
 
-//line zdd.gw:385
+//line zdd.gw:392
 func (b *ZDD) Union(f, g Func) Func { return b.binary(zopOr, f, g) }
 
-//line zdd.gw:386
+//line zdd.gw:393
 func (b *ZDD) Intersect(f, g Func) Func { return b.binary(zopAnd, f, g) }
 
-//line zdd.gw:387
+//line zdd.gw:394
 func (b *ZDD) Diff(f, g Func) Func { return b.binary(zopButnot, f, g) }
 
-//line zdd.gw:388
+//line zdd.gw:395
 func (b *ZDD) Xor(f, g Func) Func { return b.binary(zopXor, f, g) }
 
-//line zdd.gw:403
+//line zdd.gw:410
 func (b *ZDD) prodRec(f, g int32) int32 {
 	if f > g {
 		f, g = g, f
@@ -328,7 +328,7 @@ func (b *ZDD) prodRec(f, g int32) int32 {
 		return r
 	}
 
-//line zdd.gw:432
+//line zdd.gw:439
 	var r0, r1 int32
 	if vf != vg {
 		r0 = b.prodRec(b.mem[f].lo, g)
@@ -345,10 +345,10 @@ func (b *ZDD) prodRec(f, g int32) int32 {
 	}
 	return b.memo(f, g, zopProd, b.uniqueFind(v, r0, r1))
 
-//line zdd.gw:423
+//line zdd.gw:430
 }
 
-//line zdd.gw:454
+//line zdd.gw:463
 func (b *ZDD) disprodRec(f, g int32) int32 {
 	if f > g {
 		f, g = g, f
@@ -369,7 +369,7 @@ func (b *ZDD) disprodRec(f, g int32) int32 {
 		return r
 	}
 
-//line zdd.gw:479
+//line zdd.gw:488
 	var r0, r1 int32
 	if vf != vg {
 		r0 = b.disprodRec(b.mem[f].lo, g)
@@ -384,10 +384,10 @@ func (b *ZDD) disprodRec(f, g int32) int32 {
 	}
 	return b.memo(f, g, zopDisprod, b.uniqueFind(v, r0, r1))
 
-//line zdd.gw:474
+//line zdd.gw:483
 }
 
-//line zdd.gw:498
+//line zdd.gw:507
 func (b *ZDD) coprodRec(f, g int32) int32 {
 	if f > g {
 		f, g = g, f
@@ -400,7 +400,7 @@ func (b *ZDD) coprodRec(f, g int32) int32 {
 		return r
 	}
 
-//line zdd.gw:516
+//line zdd.gw:526
 	v, vf, vg := b.mem[f].lvl, b.mem[f].lvl, b.mem[g].lvl
 	var r int32
 	if vf != vg {
@@ -423,10 +423,10 @@ func (b *ZDD) coprodRec(f, g int32) int32 {
 	}
 	return b.memo(f, g, zopCoprod, r)
 
-//line zdd.gw:510
+//line zdd.gw:519
 }
 
-//line zdd.gw:545
+//line zdd.gw:556
 func (b *ZDD) deltaRec(f, g int32) int32 {
 	if f > g {
 		f, g = g, f
@@ -447,7 +447,7 @@ func (b *ZDD) deltaRec(f, g int32) int32 {
 		return r
 	}
 
-//line zdd.gw:568
+//line zdd.gw:579
 	var r0, r1 int32
 	if vf != vg {
 		r0 = b.deltaRec(b.mem[f].lo, g)
@@ -466,10 +466,10 @@ func (b *ZDD) deltaRec(f, g int32) int32 {
 	}
 	return b.memo(f, g, zopDelta, b.uniqueFind(v, r0, r1))
 
-//line zdd.gw:565
+//line zdd.gw:576
 }
 
-//line zdd.gw:600
+//line zdd.gw:612
 func (b *ZDD) ezremRec(f, vg int32) int32 {
 	vf := b.mem[f].lvl
 	if vf == vg {
@@ -490,7 +490,7 @@ func (b *ZDD) ezremRec(f, vg int32) int32 {
 	return b.memo(f, e, zopRem, b.uniqueFind(vf, r0, r1))
 }
 
-//line zdd.gw:621
+//line zdd.gw:633
 func (b *ZDD) ezquotRec(f, vg int32) int32 {
 	vf := b.mem[f].lvl
 	if vf == vg {
@@ -510,7 +510,7 @@ func (b *ZDD) ezquotRec(f, vg int32) int32 {
 	return b.memo(f, e, zopQuot, b.uniqueFind(vf, r0, r1))
 }
 
-//line zdd.gw:644
+//line zdd.gw:656
 func (b *ZDD) quotRec(f, g int32) int32 {
 	switch {
 	case g == topsink:
@@ -525,13 +525,13 @@ func (b *ZDD) quotRec(f, g int32) int32 {
 	case f == g:
 		return topsink
 	case b.mem[g].lo == botsink && b.mem[g].hi == topsink:
-		return b.ezquotRec(f, b.mem[g].lvl) // $g$가 원소 하나다
+		return b.ezquotRec(f, b.mem[g].lvl) // $g$ is a single element
 	}
 	if r := b.cacheLookup(f, g, zopQuot); r != null {
 		return r
 	}
 
-//line zdd.gw:667
+//line zdd.gw:679
 	vg := b.mem[g].lvl
 	f1 := b.ezquotRec(f, vg)
 	r := b.quotRec(f1, b.mem[g].hi)
@@ -547,10 +547,10 @@ func (b *ZDD) quotRec(f, g int32) int32 {
 	}
 	return b.memo(f, g, zopQuot, r)
 
-//line zdd.gw:664
+//line zdd.gw:676
 }
 
-//line zdd.gw:684
+//line zdd.gw:697
 func (b *ZDD) remRec(f, g int32) int32 {
 	switch {
 	case g == botsink:
@@ -572,24 +572,24 @@ func (b *ZDD) remRec(f, g int32) int32 {
 	return b.memo(f, g, zopRem, r)
 }
 
-//line zdd.gw:709
+//line zdd.gw:722
 func (b *ZDD) Join(f, g Func) Func { return b.binary(zopProd, f, g) }
 
-//line zdd.gw:710
+//line zdd.gw:723
 func (b *ZDD) DisjointJoin(f, g Func) Func { return b.binary(zopDisprod, f, g) }
 
-//line zdd.gw:711
+//line zdd.gw:724
 func (b *ZDD) Meet(f, g Func) Func { return b.binary(zopCoprod, f, g) }
 
-//line zdd.gw:712
+//line zdd.gw:725
 func (b *ZDD) Delta(f, g Func) Func { return b.binary(zopDelta, f, g) }
 
 func (b *ZDD) Quotient(f, g Func) Func { return b.binary(zopQuot, f, g) }
 
-//line zdd.gw:715
+//line zdd.gw:728
 func (b *ZDD) Remainder(f, g Func) Func { return b.binary(zopRem, f, g) }
 
-//line zdd.gw:736
+//line zdd.gw:749
 func (b *ZDD) muxRec(f, g, h int32) int32 {
 	switch {
 	case f == botsink:
@@ -607,7 +607,7 @@ func (b *ZDD) muxRec(f, g, h int32) int32 {
 	}
 	vf, vg, vh := b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl
 
-//line zdd.gw:757
+//line zdd.gw:770
 	for {
 		for vg < vf && vg < vh {
 			g = b.mem[g].lo
@@ -640,9 +640,9 @@ func (b *ZDD) muxRec(f, g, h int32) int32 {
 		}
 	}
 
-//line zdd.gw:753
+//line zdd.gw:766
 
-//line zdd.gw:790
+//line zdd.gw:803
 	v := min(vf, vg, vh)
 	if f == b.taut(v) {
 		b.ref(g)
@@ -656,7 +656,7 @@ func (b *ZDD) muxRec(f, g, h int32) int32 {
 		return r
 	}
 	var r0, r1 int32
-	if v < vf { // 이때는 |v==vh|다
+	if v < vf { // in this case |v==vh|
 		g0 := g
 		if vg == v {
 			g0 = b.mem[g].lo
@@ -665,7 +665,7 @@ func (b *ZDD) muxRec(f, g, h int32) int32 {
 		b.ref(r1)
 	} else {
 
-//line zdd.gw:818
+//line zdd.gw:831
 		g0, g1, h0, h1 := g, botsink, h, botsink
 		if vg == v {
 			g0, g1 = b.mem[g].lo, b.mem[g].hi
@@ -676,19 +676,19 @@ func (b *ZDD) muxRec(f, g, h int32) int32 {
 		r0 = b.muxRec(b.mem[f].lo, g0, h0)
 		r1 = b.muxRec(b.mem[f].hi, g1, h1)
 
-//line zdd.gw:812
+//line zdd.gw:825
 	}
 	return b.memo(f, g, key, b.uniqueFind(v, r0, r1))
 
-//line zdd.gw:754
+//line zdd.gw:767
 }
 
-//line zdd.gw:832
+//line zdd.gw:846
 func (b *ZDD) medRec(f, g, h int32) int32 {
 	vf, vg, vh := b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl
 	for {
 
-//line zdd.gw:858
+//line zdd.gw:872
 		if vg < vf || (vg == vf && g < f) {
 			f, g, vf, vg = g, f, vg, vf
 		}
@@ -699,7 +699,7 @@ func (b *ZDD) medRec(f, g, h int32) int32 {
 			f, g, vf, vg = g, f, vg, vf
 		}
 
-//line zdd.gw:836
+//line zdd.gw:850
 		switch {
 		case h == botsink:
 			return b.andRec(f, g) // $\langle fg\emptyset\rangle=f\cap g$
@@ -719,7 +719,7 @@ func (b *ZDD) medRec(f, g, h int32) int32 {
 		}
 	}
 
-//line zdd.gw:869
+//line zdd.gw:883
 	key := ternKey(h, zternMed)
 	if r := b.cacheLookup(f, g, key); r != null {
 		return r
@@ -737,10 +737,10 @@ func (b *ZDD) medRec(f, g, h int32) int32 {
 	}
 	return b.memo(f, g, key, b.uniqueFind(vf, r0, r1))
 
-//line zdd.gw:855
+//line zdd.gw:869
 }
 
-//line zdd.gw:889
+//line zdd.gw:904
 func (b *ZDD) and3Rec(f, g, h int32) int32 {
 	vf, vg, vh := b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl
 restart:
@@ -761,7 +761,7 @@ restart:
 		return b.andRec(g, h)
 	}
 
-//line zdd.gw:913
+//line zdd.gw:928
 	for vf != vh {
 		if vf < vh {
 			if h == botsink {
@@ -774,9 +774,9 @@ restart:
 		h, vh = b.mem[h].lo, b.mem[b.mem[h].lo].lvl
 	}
 
-//line zdd.gw:909
+//line zdd.gw:924
 
-//line zdd.gw:948
+//line zdd.gw:963
 	if f > g {
 		f, g = g, f
 	}
@@ -787,7 +787,7 @@ restart:
 		f, g = g, f
 	}
 
-//line zdd.gw:927
+//line zdd.gw:942
 	switch {
 	case f == g:
 		return b.andRec(g, h)
@@ -808,10 +808,10 @@ restart:
 	r1 := b.and3Rec(b.mem[f].hi, b.mem[g].hi, b.mem[h].hi)
 	return b.memo(f, g, key, b.uniqueFind(vf, r0, r1))
 
-//line zdd.gw:910
+//line zdd.gw:925
 }
 
-//line zdd.gw:963
+//line zdd.gw:978
 func (b *ZDD) buildRec(f, g, h int32) int32 {
 	if f <= topsink {
 		b.ref(f)
@@ -829,7 +829,7 @@ func (b *ZDD) buildRec(f, g, h int32) int32 {
 	return b.uniqueFind(vf, g, h)
 }
 
-//line zdd.gw:983
+//line zdd.gw:999
 func (b *ZDD) ternary(op int32, f, g, h Func) Func {
 	p, q, s := b.node(f), b.node(g), b.node(h)
 	b.drain()
@@ -846,17 +846,17 @@ func (b *ZDD) ternary(op int32, f, g, h Func) Func {
 
 func (b *ZDD) Ite(f, g, h Func) Func { return b.ternary(zternMux, f, g, h) }
 
-//line zdd.gw:998
+//line zdd.gw:1014
 func (b *ZDD) Median(f, g, h Func) Func { return b.ternary(zternMed, f, g, h) }
 
-//line zdd.gw:999
+//line zdd.gw:1015
 func (b *ZDD) And3(f, g, h Func) Func { return b.ternary(zternAnd3, f, g, h) }
 
 func (b *ZDD) Build(e, lo, hi Func) Func {
 	return b.ternary(zternBuild, e, lo, hi)
 }
 
-//line zdd.gw:1017
+//line zdd.gw:1035
 func (b *ZDD) symfunc(p, v, k int32) int32 {
 	vp := b.mem[p].lvl
 	for vp < v {
@@ -865,7 +865,7 @@ func (b *ZDD) symfunc(p, v, k int32) int32 {
 	}
 	if vp == b.n {
 
-//line zdd.gw:1036
+//line zdd.gw:1055
 		if k > 0 {
 			return botsink
 		}
@@ -873,14 +873,14 @@ func (b *ZDD) symfunc(p, v, k int32) int32 {
 		b.ref(q)
 		return q
 
-//line zdd.gw:1025
+//line zdd.gw:1043
 	}
 	key := ternKey(b.taut(k), zternSym)
 	if r := b.cacheLookup(p, b.taut(v), key); r != null {
 		return r
 	}
 
-//line zdd.gw:1049
+//line zdd.gw:1069
 	q := b.symfunc(b.mem[p].lo, vp+1, k)
 	if k > 0 {
 		r := b.symfunc(b.mem[p].lo, vp+1, k-1)
@@ -893,10 +893,10 @@ func (b *ZDD) symfunc(p, v, k int32) int32 {
 	}
 	return b.memo(p, b.taut(v), key, q)
 
-//line zdd.gw:1031
+//line zdd.gw:1049
 }
 
-//line zdd.gw:1067
+//line zdd.gw:1088
 func (b *ZDD) projection(v int32) int32 {
 	if b.vars[v].proj == null {
 		b.vars[v].proj = b.symfunc(b.vars[v].elt, 0, 1)
@@ -915,7 +915,7 @@ func (b *ZDD) Sym(p Func, k int) Func {
 	return b.wrap(b.symfunc(q, 0, int32(k)))
 }
 
-//line zdd.gw:1091
+//line zdd.gw:1112
 func (b *ZDD) Count(f Func) *big.Int {
 	p := b.node(f)
 	b.drain()
@@ -935,7 +935,7 @@ func (b *ZDD) countRec(p int32, seen map[int32]*big.Int) *big.Int {
 	return c
 }
 
-//line zdd.gw:1113
+//line zdd.gw:1135
 func (b *ZDD) Size(f Func) int {
 	seen := map[int32]bool{}
 	b.reach(b.node(f), seen)
@@ -955,7 +955,7 @@ func (b *ZDD) Profile(f Func) []int {
 	return prof
 }
 
-//line zdd.gw:1133
+//line zdd.gw:1155
 func (b *ZDD) Support(f Func) []int {
 	seen := map[int32]bool{}
 	b.reach(b.node(f), seen)
@@ -969,7 +969,7 @@ func (b *ZDD) Support(f Func) []int {
 	return slices.Compact(out)
 }
 
-//line zdd.gw:1150
+//line zdd.gw:1172
 func (b *ZDD) Contains(f Func, set []int) bool {
 	p := b.node(f)
 	in := make(map[int32]bool, len(set))
@@ -988,7 +988,7 @@ func (b *ZDD) Contains(f Func, set []int) bool {
 	return p == topsink && need == 0
 }
 
-//line zdd.gw:1172
+//line zdd.gw:1194
 func (b *ZDD) Subsets(f Func) iter.Seq[[]int] {
 	p := b.node(f)
 	b.drain()
@@ -1013,7 +1013,7 @@ func (b *ZDD) walkSubsets(p int32, cur []int, yield func([]int) bool) bool {
 	return b.walkSubsets(b.mem[p].hi, append(cur, name), yield)
 }
 
-//line zdd.gw:1200
+//line zdd.gw:1222
 func (b *ZDD) Random(f Func, rnd *rand.Rand) ([]int, bool) {
 	p := b.node(f)
 	b.drain()
@@ -1039,7 +1039,7 @@ func (b *ZDD) Random(f Func, rnd *rand.Rand) ([]int, bool) {
 	return out, true
 }
 
-//line zdd.gw:1243
+//line zdd.gw:1267
 func (b *ZDD) weightAt(p int32, w []int) int {
 	if e := int(b.vars[b.mem[p].lvl].name); e < len(w) {
 		return w[e]
@@ -1062,7 +1062,7 @@ func (b *ZDD) bestRec(p int32, w []int, best map[int32]int) int {
 	return v
 }
 
-//line zdd.gw:1269
+//line zdd.gw:1292
 func (b *ZDD) MaxWeight(f Func, w []int) ([]int, int, bool) {
 	p := b.node(f)
 	b.drain()
@@ -1072,7 +1072,7 @@ func (b *ZDD) MaxWeight(f Func, w []int) ([]int, int, bool) {
 	best := map[int32]int{}
 	total := b.bestRec(p, w, best)
 
-//line zdd.gw:1284
+//line zdd.gw:1308
 	var out []int
 	for p > topsink {
 		if b.weightAt(p, w)+b.bestRec(b.mem[p].hi, w, best) == best[p] {
@@ -1085,5 +1085,5 @@ func (b *ZDD) MaxWeight(f Func, w []int) ([]int, int, bool) {
 	slices.Sort(out)
 	return out, total, true
 
-//line zdd.gw:1278
+//line zdd.gw:1301
 }

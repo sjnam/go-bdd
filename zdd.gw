@@ -1,6 +1,4 @@
-\input kotexgweb
-
-\def\title{ZDD 엔진}
+\def\title{The ZDD engine}
 
 @s Func int
 @s big.Int int
@@ -8,37 +6,39 @@
 @s Rand int
 @s base int
 
-@* ZDD 엔진.
-BDD의 첫째 축약 규칙은 ``두 갈래가 같은 곳으로 가면 그 노드는 필요 없다''였다.
-1993년에 미나토 신이치(南 眞一)는 그 규칙을 다른 것으로 갈아 끼워 보았다.
-{\it 1쪽 갈래가 |botsink|로 가면 그 노드는 필요 없다\/}. 이 한 글자 차이로
-태어난 것이 {\it 영 억제 결정 다이어그램\/}(zero-suppressed BDD), 곧 ZDD다.
+@* The ZDD engine.
+The first reduction rule for BDDs was this: A node isn't needed if both of its
+branches go to the same place. In 1993, Shin-ichi Minato tried replacing that rule by
+another: {\it A node isn't needed if its |hi| branch goes to |botsink|}. From this tiny
+change came the {\it zero-suppressed\/} binary decision diagram, or ZDD for short.
 @^Minato, Shin-ichi@>
-@^미나토 신이치@>
 
-갈아 끼운 규칙이 뜻하는 바를 보자. BDD에서 어떤 변수를 건너뛴 것은 ``그
-변수가 무엇이든 상관없다''는 뜻이다. ZDD에서 건너뛴 것은 ``그 변수는 반드시
-0이다''라는 뜻이다. 그래서 ZDD는 불 함수보다 {\it 집합족\/}을 나타내는 데
-알맞다. 원소 $n$개 가운데 서너 개씩만 담은 집합들의 모임이라면, BDD는
-``나머지 원소는 다 빠져 있다''를 노드로 일일이 적어야 하지만 ZDD는 그저
-지나친다. 성긴 족일수록 ZDD가 이긴다.
+Let's see what the new rule means. When a variable is skipped in a BDD, it means
+``this variable doesn't matter.'' When a variable is skipped in a ZDD, it means ``this
+variable must be~0.'' Therefore ZDDs are better suited to {\it families of sets\/} than
+to Boolean functions. Consider a collection of sets, each of which contains only three
+or four of $n$ possible elements. A BDD must use nodes to say explicitly, again and
+again, that all the other elements are absent; a ZDD simply passes over them. The sparser
+the family, the bigger the advantage of ZDDs.
 
-@ 그러니 이 글에서 우리가 다루는 것은 함수가 아니라 {\it 집합족\/}이다.
-커누스의 표기를 따라, 원소들을 $e_0$, $e_1$, \dots, $e_{n-1}$이라 하고
-족 셋에 이름을 준다. $\emptyset$은 아무 집합도 없는 빈 족이고,
-$\epsilon=\{\emptyset\}$은 공집합 하나만 든 족이며, $\wp$는 부분집합
-$2^n$개가 다 든 족이다.
+@ So the things we deal with in this program aren't functions but {\it families of
+sets}. Following Knuth's notation, we call the elements $e_0$, $e_1$, \dots,~$e_{n-1}$,
+and we give names to three families: $\emptyset$ is the empty family, which contains no
+sets at all; $\epsilon=\{\emptyset\}$ is the family whose only member is the empty set;
+and $\wp$ is the family of all $2^n$ subsets.
 
-연산도 그에 맞춰 달라진다. 합집합·교집합·차집합은 여전히 있지만
-(족을 집합으로 보고 하는 셈이다), 여기에 {\it 족의 대수\/}가 더해진다.
-두 족의 원소를 짝지어 합집합을 만드는 {\it 결합\/} $f\sqcup g$, 교집합을
-만드는 {\it 만남\/} $f\sqcap g$, 대칭차를 만드는 $f\mathbin{\Delta}g$,
-그리고 나눗셈 $f/g$와 $f\bmod g$. 커누스의 \.{BDD14}에 있던 한정사와 합성은
-여기 없고, 대신 이것들이 있다.
+The operations change accordingly. We still have union, intersection, and difference,
+which treat the families themselves as sets; but now there's also an {\it algebra of
+families}. The {\it join\/} $f\sqcup g$ forms the union of every pair of members, one
+from each family; the {\it meet\/} $f\sqcap g$ forms their intersections;
+$f\mathbin{\Delta}g$ forms their symmetric differences; and there's division, with a
+quotient $f/g$ and a remainder $f\bmod g$. The quantifiers and the composition of
+Knuth's \.{BDD14} aren't here; these operations take their place.
 
-@ 밑바탕은 옆집 \.{common.gw}에 있다. 노드도 유일 테이블도 캐시도 참조 계수도
-BDD와 똑같은 것을 쓰고, 다른 것은 |uniqueFind| 안의 축약 규칙 한 줄뿐이다.
-밑준위를 세울 때 |zdd| 깃발을 올리는 것으로 그 한 줄이 갈린다.
+@ The foundation is next door in \.{common.gw}. The nodes, the unique tables, the cache,
+and the reference counts are exactly the same as they are for BDDs, and the only
+difference is the single line in |uniqueFind| that applies the reduction rule. That line
+is governed by the |zdd| flag, which is raised when the base is launched.
 @c
 package bdd
 
@@ -49,60 +49,62 @@ import (
 	"slices"
 )
 
-@<자료 구조@>
+@<Data structures@>
 
-@<함수들@>
+@<Functions@>
 
-@* 밑준위 세우기.
-BDD와 달리 ZDD는 변수를 미리 다 만들어 놓아야 한다. 커누스가 적었듯
-``모든 ZDD의 변수가 정해진 고정 집합에 속한다고 못 박으면 프로그램 논리가
-크게 간단해진다.'' 그럴 만한 까닭이 있다. ZDD에서 ``건너뛴다''는 것이
-``그 원소는 없다''는 뜻이므로, 어디까지가 원소인지를 모르면 족 자체가
-정해지지 않는다. 그래서 밑준위가 원소의 수를 지니고 다닌다---여기 사는 것은
-$\{e_0,\ldots,e_{n-1}\}$의 부분집합족들이다.
-@<자료 구조@>=
+@* Launching a base.
+All the variables of a ZDD must be created in advance, unlike those of a BDD. ``We insist
+that the variables of all ZDDs belong to a definite, fixed set,'' wrote Knuth; ``this
+restriction greatly simplifies the program logic.'' There's a good reason for it. If
+skipping an element means that the element is absent, a family isn't well defined until
+we know what all the elements are. So the base carries with it the number of elements;
+its inhabitants are families of subsets of $\{e_0,\ldots,e_{n-1}\}$.
+@<Data structures@>=
 type ZDD struct {
 	base
-	n int32 // 원소의 수
+	n int32 // the number of elements
 }
 
-@ 준위마다 특별한 노드가 둘 있다. 하나인 |taut|은 ``여기서부터 아래로는 무엇이든
-좋다''는 뜻의 노드다. 준위 $v$의 |taut|은 $\{e_v,\ldots,e_{n-1}\}$의 부분집합이
-모두 든 족이고, 준위 0의 것이 곧 $\wp$다. 다른 하나인 |elt|는 원소 함수 $e_v$로,
-집합 $\{e_v\}$ 하나만 든 족이다.
+@ Each level has two special nodes. One of them, |taut|, means ``anything goes, from here
+on down.'' The |taut| of level~$v$ is the family of all subsets of
+$\{e_v,\ldots,e_{n-1}\}$, so the one for level~0 is~$\wp$. The other, |elt|, is the
+element function~$e_v$, the family whose only member is $\{e_v\}$.
 
-싱크의 준위를 |n|으로 둔다. 그리고 |vars|에 칸을 하나 더 붙여 그 |taut|을
-|topsink|로 해 둔다. 이렇게 해 두면 ``이 준위의 1은 무엇인가''를 묻는 자리마다
-싱크를 따로 가려낼 일이 없다. 커누스의 수였다.
-@<함수들@>=
+The sinks are placed at level~|n|. And we append one more entry to |vars|, whose |taut|
+is |topsink|. Then, whenever we ask what the constant~1 looks like at a given level, the
+sinks needn't be treated as a special case. This trick is Knuth's.
+@<Functions@>=
 func NewZDD(n int) *ZDD {
 	b := &ZDD{n: int32(n)}
 	b.init(true)
-	@<변수들을 한꺼번에 만든다@>@;
+	@<Create all the variables at once@>@;
 	return b
 }
 
-@ |taut|은 밑에서부터 쌓아 올린다. 준위 $n$의 것이 |topsink|이고, 준위 $v$의
-것은 $(v,t_{v+1},t_{v+1})$이다. ZDD에서는 두 갈래가 같아도 노드가 사라지지
-않는다는 것을 여기서 처음 눈으로 본다---BDD였다면 이 노드들은 죄다 |topsink|로
-찌부러졌을 것이다.
+@ The |taut| nodes are stacked up from the bottom. The one for level~$n$ is |topsink|,
+and the one for level~$v$ is $(v,t_{v+1},t_{v+1})$. Here for the first time we actually
+see a ZDD node that doesn't go away when its two branches are equal; in a BDD, all of
+these nodes would have collapsed into |topsink|.
 
-참조 계수를 세는 방식이 조금 남다르다. 항진 노드 $t_k$를 바깥에서 붙드는 것은
-맨 위의 $t_0$뿐이고, 나머지는 바로 위 항진 노드 $t_{k-1}$의 두 화살표가 붙든다.
-그렇게 해 두어야 변수 순서를 바꿀 때 준위 $v$의 항진 노드가 {\it 숨은\/}
-노드가 되어 사라질 수 있다(옆집 \.{reorder.gw}를 보라). 그래서 아래 고리는
-슬롯이 쥐고 있던 참조를 위 노드에게 물려주며 올라간다.
-@<변수들을 한꺼번에 만든다@>=
+Their references are counted in a slightly unusual way. Of the tautology nodes $t_k$,
+only the topmost one, $t_0$, is held from outside; each of the others is held by the two
+arrows of the tautology node $t_{k-1}$ immediately above it. That's what allows the
+tautology node of level~$v$ to become a {\it hidden\/} node, and to disappear, when the
+order of the variables changes. (See \.{reorder.gw}, next door.) Therefore, as the loop
+below works its way upward, the reference that was held by each slot is handed over to
+the node above.
+@<Create all the variables at once@>=
 for k := int32(0); k < b.n; k++ {
 	b.newLevel(k)
 	b.vars[k].name, b.vmap = k, append(b.vmap, k)
 }
-b.vars = append(b.vars, variable{name: -1, taut: topsink}) // 싱크의 자리
+b.vars = append(b.vars, variable{name: -1, taut: topsink}) // a place for the sinks
 b.mem[botsink].lvl, b.mem[topsink].lvl = b.n, b.n
 p := topsink
 for k := b.n - 1; k >= 0; k-- {
 	if k < b.n-1 {
-		b.ref(p) // 슬롯이 쥐고 있던 참조에 하나를 더해 둘을 만든다
+		b.ref(p) // one reference was held by the slot; now there are two
 	}
 	r := b.uniqueFind(k, p, p)
 	b.vars[k].taut = r
@@ -110,11 +112,12 @@ for k := b.n - 1; k >= 0; k-- {
 	p = r
 }
 
-@ 바깥으로 내는 상수들. 커누스의 \.{ZDDL}에서 \.{c0}, \.{c1}, \.{c2}라
-부르던 것들이다. |Empty|는 아무 집합도 없는 빈 족 $\emptyset$, |Unit|은
-공집합 하나만 든 족 $\epsilon$, |Universe|는 부분집합이 모두 든 족 $\wp$다.
-원소의 수를 되묻는 |N|도 곁들여 둔다.
-@<함수들@>=
+@ Here are the constants offered to the outside: |Empty| is the family~$\emptyset$ that
+has no members; |Unit| is the family~$\epsilon$ whose only member is the empty set; and
+|Universe| is the family~$\wp$ of all subsets. In Knuth's \.{ZDDL} they were called
+\.{c0}, \.{c2}, and \.{c1}, respectively. We also include |N|, which tells how many
+elements there are.
+@<Functions@>=
 func (b *ZDD) Empty() Func { return b.wrap(botsink) }
 func (b *ZDD) Unit() Func  { return b.wrap(topsink) }
 
@@ -129,10 +132,11 @@ func (b *ZDD) N() int { return int(b.n) }
 
 func (b *ZDD) taut(v int32) int32 { return b.vars[v].taut }
 
-@ 원소 하나로 이루어진 두 가지 족. 앞의 것 |Elt|는 집합 $\{e_k\}$ 하나만 든 족
-$e_k$이고, |Var|는 $e_k$를 품은 부분집합이 모두 든 족 $x_k$다. 둘을
-헷갈리지 말자---커누스가 \.{ZDDL}에서 \.e와 \.x로 나눠 적은 것이 이 둘이다.
-@<함수들@>=
+@ Two kinds of families are based on a single element. The first one, |Elt|, is the
+family $e_k$ whose only member is the set $\{e_k\}$; and |Var| is the family $x_k$ of all
+subsets that contain~$e_k$. They shouldn't be confused with each other; that's why Knuth
+wrote \.e for one and \.x for the other in \.{ZDDL}.
+@<Functions@>=
 func (b *ZDD) Elt(k int) Func {
 	b.drain()
 	p := b.vars[b.level(int32(k))].elt
@@ -145,26 +149,26 @@ func (b *ZDD) Var(k int) Func {
 	return b.wrap(b.projection(b.level(int32(k))))
 }
 
-@* 이항 연산.
-커누스의 번호를 그대로 쓰되 하나만 옮긴다. 그는 이접곱(disproduct)에 0을
-주었는데, 우리 밑준위는 0을 합성 항목의 표시로 쓰기로 했으므로(옆집
-\.{bdd.gw}의 시각 도장을 보라) 빈 번호 12로 옮겼다.
-@<자료 구조@>=
+@* Binary operations.
+Knuth's code numbers are used here too, except for one that had to move. He gave the
+number~0 to the disproduct; but our base has reserved~0 as the mark of a composition (see
+the time stamps in \.{bdd.gw}, next door), so I've moved it to~12, which was vacant.
+@<Data structures@>=
 const (
-	zopAnd     = int32(1)  // 교집합
-	zopButnot  = int32(2)  // 차집합
-	zopProd    = int32(5)  // 결합 $f\sqcup g$
-	zopXor     = int32(6)  // 대칭차
-	zopOr      = int32(7)  // 합집합
-	zopCoprod  = int32(8)  // 만남 $f\sqcap g$
-	zopQuot    = int32(9)  // 몫 $f/g$
-	zopRem     = int32(10) // 나머지 $f\bmod g$
+	zopAnd     = int32(1)  // intersection
+	zopButnot  = int32(2)  // difference
+	zopProd    = int32(5)  // join, $f\sqcup g$
+	zopXor     = int32(6)  // symmetric difference
+	zopOr      = int32(7)  // union
+	zopCoprod  = int32(8)  // meet, $f\sqcap g$
+	zopQuot    = int32(9)  // quotient, $f/g$
+	zopRem     = int32(10) // remainder, $f\bmod g$
 	zopDelta   = int32(11) // $f\mathbin{\Delta}g$
-	zopDisprod = int32(12) // 서로소 결합
+	zopDisprod = int32(12) // disjoint join
 )
 
-@ 겉껍질은 BDD 때와 같은 모양이다.
-@<함수들@>=
+@ The wrapper has the same form as it did for BDDs.
+@<Functions@>=
 func (b *ZDD) binary(op int32, f, g Func) Func {
 	p, q := b.node(f), b.node(g)
 	b.drain()
@@ -195,14 +199,14 @@ func (b *ZDD) binaryRec(op, f, g int32) int32 {
 	return b.disprodRec(f, g)
 }
 
-@ 교집합부터. 여기서 ZDD가 BDD와 어떻게 다른지가 대뜸 드러난다.
+@ We begin with intersection, which shows right away how ZDDs differ from BDDs.
 
-두 족의 꼭대기 준위가 다르다고 하자. 족 |f|는 준위 $v$에서 갈라지는데 |g|는
-그보다 아래에서 갈라진다면, |g|에 든 어느 집합도 $e_v$를 품지 않는다는 뜻이다.
-그러니 교집합에도 $e_v$를 품은 집합이 있을 수 없다. 그러니 |f|의 0쪽으로 내려가면
-된다. 준위가 맞을 때까지 이렇게 내려간다. BDD였다면 두 준위 가운데 위엣것에서
-{\it 갈라\/} 두 번 재귀했을 자리다.
-@<함수들@>=
+Suppose the two families have different top levels. If |f| branches at level~$v$, while
+|g| branches somewhere below, then none of the sets in |g| contain~$e_v$; hence none of the
+sets in the intersection can contain it either, and we can simply move to the |lo| branch
+of~|f|. We keep going down in this way until the levels agree. A BDD would have {\it
+split\/} at the upper level at this point, and made two recursive calls.
+@<Functions@>=
 func (b *ZDD) andRec(f, g int32) int32 {
 	vf, vg := b.mem[f].lvl, b.mem[g].lvl
 	for vf != vg {
@@ -220,10 +224,10 @@ func (b *ZDD) andRec(f, g int32) int32 {
 			vg = b.mem[g].lvl
 		}
 	}
-	@<준위가 맞은 뒤의 교집합@>@;
+	@<Intersect two families that have the same level@>@;
 }
 
-@ @<준위가 맞은 뒤의 교집합@>=
+@ @<Intersect two families that have the same level@>=
 if f == g {
 	b.ref(f)
 	return f
@@ -246,11 +250,11 @@ r0 := b.andRec(b.mem[f].lo, b.mem[g].lo)
 r1 := b.andRec(b.mem[f].hi, b.mem[g].hi)
 return b.memo(f, g, zopAnd, b.uniqueFind(vf, r0, r1))
 
-@ 합집합은 교집합의 쌍대가 {\it 아니다\/}. 앞의 \.{BDD14}에서는 그랬지만 여기서는
-아니다. 족 |f|가 준위 $v$에서 갈라지고 |g|는 그 아래에서 갈라진다면, 결과의
-1쪽 갈래는 |f|의 1쪽 갈래 그대로다---$e_v$를 품은 집합은 |f|에서만 오기
-때문이다. 그러니 재귀는 0쪽으로 한 번만 간다.
-@<함수들@>=
+@ With ZDDs, union is {\it not\/} dual to intersection, as it was in \.{BDD14}. If |f|
+branches at level~$v$ and |g| branches below that, the |hi| branch of the result is just
+the |hi| branch of~|f|, because sets that contain $e_v$ can come only from~|f|. So there's
+only one recursive call, on the |lo| side.
+@<Functions@>=
 func (b *ZDD) orRec(f, g int32) int32 {
 	if f == g {
 		b.ref(f)
@@ -266,10 +270,10 @@ func (b *ZDD) orRec(f, g int32) int32 {
 	if r := b.cacheLookup(f, g, zopOr); r != null {
 		return r
 	}
-	@<합집합을 재귀로 구한다@>@;
+	@<Find the union recursively@>@;
 }
 
-@ @<합집합을 재귀로 구한다@>=
+@ @<Find the union recursively@>=
 vf, vg := b.mem[f].lvl, b.mem[g].lvl
 var v, r0, r1 int32
 switch {
@@ -297,8 +301,9 @@ default:
 }
 return b.memo(f, g, zopOr, b.uniqueFind(v, r0, r1))
 
-@ 대칭차도 거의 같다. 항진에 걸리는 지름길이 없다는 것만 다르다.
-@<함수들@>=
+@ Symmetric difference is much the same, except that a tautology doesn't give us any
+shortcuts.
+@<Functions@>=
 func (b *ZDD) xorRec(f, g int32) int32 {
 	if f == g {
 		return botsink
@@ -313,10 +318,10 @@ func (b *ZDD) xorRec(f, g int32) int32 {
 	if r := b.cacheLookup(f, g, zopXor); r != null {
 		return r
 	}
-	@<대칭차를 재귀로 구한다@>@;
+	@<Find the symmetric difference recursively@>@;
 }
 
-@ @<대칭차를 재귀로 구한다@>=
+@ @<Find the symmetric difference recursively@>=
 vf, vg := b.mem[f].lvl, b.mem[g].lvl
 var v, r0, r1 int32
 switch {
@@ -335,13 +340,14 @@ default:
 }
 return b.memo(f, g, zopXor, b.uniqueFind(v, r0, r1))
 
-@ 차집합 $f\setminus g$. ZDD가 잘 어울리는 연산자는 $0\circ0=0$을 만족하는
-``정상''(normal) 연산자들인데, $\land$, $\lor$, $\oplus$를 했으니 남은 것이
-이것이다.
+@ Next is the difference $f\setminus g$. ZDDs work well only with ``normal'' operators,
+namely the operators $\circ$ such that $0\circ0=0$. We've done $\land$, $\lor$, and
+$\oplus$; here's the other one.
 
-족 |g|가 |f|보다 위에서 갈라지면 |g|의 0쪽으로 내려간다. 족 |f|에는 그 준위의
-원소를 품은 집합이 없으니, |g|에서 그것을 품은 쪽은 볼 것도 없기 때문이다.
-@<함수들@>=
+If |g| branches at a higher level than |f| does, we move to the |lo| branch of~|g|. No
+set of~|f| contains the element of that level, so the part of~|g| that does contain it is
+irrelevant.
+@<Functions@>=
 func (b *ZDD) butNotRec(f, g int32) int32 {
 	if f == g || f == botsink {
 		return botsink
@@ -362,10 +368,10 @@ func (b *ZDD) butNotRec(f, g int32) int32 {
 			return f
 		}
 	}
-	@<차집합을 재귀로 구한다@>@;
+	@<Find the difference recursively@>@;
 }
 
-@ @<차집합을 재귀로 구한다@>=
+@ @<Find the difference recursively@>=
 if r := b.cacheLookup(f, g, zopButnot); r != null {
 	return r
 }
@@ -379,27 +385,28 @@ if vf < vg {
 }
 return b.memo(f, g, zopButnot, b.uniqueFind(vf, r0, r1))
 
-@ 네 연산의 문. 합집합 $f\cup g$, 교집합 $f\cap g$, 차집합 $f\setminus g$,
-그리고 대칭차. 모두 족을 집합으로 보고 하는 셈이다.
-@<함수들@>=
+@ Here are the doors for these four operations: the union $f\cup g$, the intersection
+$f\cap g$, the difference $f\setminus g$, and the symmetric difference. All of them
+treat the families themselves as sets.
+@<Functions@>=
 func (b *ZDD) Union(f, g Func) Func     { return b.binary(zopOr, f, g) }
 func (b *ZDD) Intersect(f, g Func) Func { return b.binary(zopAnd, f, g) }
 func (b *ZDD) Diff(f, g Func) Func      { return b.binary(zopButnot, f, g) }
 func (b *ZDD) Xor(f, g Func) Func       { return b.binary(zopXor, f, g) }
 
-@* 족의 대수.
-여기서부터가 ZDD를 쓰는 참맛이다. 두 족의 원소를 하나씩 짝지어 새 집합을
-만드는 연산들인데, 커누스가 \.{BDD15}에 새로 넣은 것들이다.
+@* The algebra of families.
+Now we come to the real pleasure of working with ZDDs: operations that combine the members
+of two families in pairs to make new sets. They were Knuth's additions in \.{BDD15}.
 
-첫째는 {\it 결합\/} $f\sqcup g$다. 족으로 보면
-$$f\sqcup g=\{\alpha\cup\beta\mid \alpha\in f,\ \beta\in g\}$$
-이고, 함수로 보면
-$f\sqcup g(z)=\exists x\,\exists y\,\bigl((z=x\lor y)\land f(x)\land g(y)\bigr)$이다.
-$e_i\sqcup e_j\sqcup e_k$가 집합 $\{e_i,e_j,e_k\}$ 하나만 든 족이 되므로,
-집합 하나를 짓는 가장 자연스러운 길이 이것이다. 미나토는 이 연산을 $\ast$로
-적었다.
+The first of them is the {\it join}, $f\sqcup g$. In terms of families it is
+$$f\sqcup g=\{\alpha\cup\beta\mid \alpha\in f,\ \beta\in g\};$$
+in terms of functions, it's
+$f\sqcup g(z)=\exists x\,\exists y\,\bigl((z=x\lor y)\land f(x)\land g(y)\bigr)$. In
+particular, $e_i\sqcup e_j\sqcup e_k$ is the family that contains the single set
+$\{e_i,e_j,e_k\}$, so joining is the most natural way to build a set. Minato used the
+symbol $\ast$ for this operation.
 @^Minato, Shin-ichi@>
-@<함수들@>=
+@<Functions@>=
 func (b *ZDD) prodRec(f, g int32) int32 {
 	if f > g {
 		f, g = g, f
@@ -419,16 +426,16 @@ func (b *ZDD) prodRec(f, g int32) int32 {
 	if r := b.cacheLookup(f, g, zopProd); r != null {
 		return r
 	}
-	@<결합을 재귀로 구한다@>@;
+	@<Find the join recursively@>@;
 }
 
-@ 두 준위가 같을 때가 볼 만하다. 이 자리에서 커누스는 셋 가운데 하나를
-골랐다. $g_l\lor g_h$를 먼저 만들어 $f_h$와 결합하는 길, $f_l\lor f_h$를
-만들어 $g_h$와 결합하는 길, 그리고 세 결합의 합집합을 취하는 대칭적인 길.
-그는 첫째를 골랐다. 대칭적인 길은 초고에 있었는데 대개 더 느렸다고 한다.
-``세 길 가운데 어느 것을 언제 골라야 하는지에 대해 나는 좋은 생각이 없다''고
-그는 적었다.
-@<결합을 재귀로 구한다@>=
+@ The interesting case is when both levels are equal. Knuth had three ways to choose from
+here: Form $g_l\lor g_h$ and join it with~$f_h$; or form $f_l\lor f_h$ and join it
+with~$g_h$; or take the union of three joins, which is symmetrical in $f$ and~$g$. He
+chose the first. The symmetrical way was in his previous draft, but it ran slower in most
+of his experiments. ``I have no good ideas,'' he wrote, ``about how to choose
+automatically between three competing ways to implement this step.''
+@<Find the join recursively@>=
 var r0, r1 int32
 if vf != vg {
 	r0 = b.prodRec(b.mem[f].lo, g)
@@ -445,12 +452,14 @@ if vf != vg {
 }
 return b.memo(f, g, zopProd, b.uniqueFind(v, r0, r1))
 
-@ {\it 서로소 결합\/}은 결합과 비슷한데, 겹치지 않는 짝만 센다.
+@ The {\it disjoint join\/} is similar, but it considers only the pairs that don't
+overlap:
 $$\{\alpha\cup\beta\mid \alpha\in f,\ \beta\in g,\ \alpha\cap\beta=\emptyset\}.$$
-커누스가 7.1.4절 초고를 마친 직후에 덧붙인 실험적인 연산이다. ``문헌에서 본
-적이 없다. 쓸모가 많다 해도 놀랍지 않겠다. 기호는 아직 못 정했다---$\sqcup$
-가운데에 세로줄을 하나 더 그은 것쯤 어떨까.''
-@<함수들@>=
+Knuth called it the ``disproduct.'' It's an experimental operation that he hadn't seen in
+the literature, added shortly after he had completed the first draft of Section 7.1.4.
+``I wouldn't be surprised if it has lots of uses. I haven't decided on a notation; maybe
+$\sqcup$ with an extra vertical line in the middle.''
+@<Functions@>=
 func (b *ZDD) disprodRec(f, g int32) int32 {
 	if f > g {
 		f, g = g, f
@@ -470,12 +479,12 @@ func (b *ZDD) disprodRec(f, g int32) int32 {
 	if r := b.cacheLookup(f, g, zopDisprod); r != null {
 		return r
 	}
-	@<서로소 결합을 재귀로 구한다@>@;
+	@<Find the disjoint join recursively@>@;
 }
 
-@ 준위가 같을 때, 결과의 1쪽 갈래에는 $e_v$를 {\it 한쪽에서만\/} 가져온
-짝들이 온다. 양쪽에서 가져오면 겹치기 때문이다.
-@<서로소 결합을 재귀로 구한다@>=
+@ When the levels are equal, the |hi| branch of the result gets the pairs in which $e_v$
+comes from {\it only one\/} side. If it came from both, the sets would overlap.
+@<Find the disjoint join recursively@>=
 var r0, r1 int32
 if vf != vg {
 	r0 = b.disprodRec(b.mem[f].lo, g)
@@ -490,11 +499,11 @@ if vf != vg {
 }
 return b.memo(f, g, zopDisprod, b.uniqueFind(v, r0, r1))
 
-@ {\it 만남\/} $f\sqcap g$는 결합의 짝이다. 합집합 대신 교집합을 짓는다.
+@ The {\it meet}, $f\sqcap g$, is the companion of the join. It forms intersections
+instead of unions:
 $$f\sqcap g=\{\alpha\cap\beta\mid \alpha\in f,\ \beta\in g\}.$$
-커누스는 ``이걸 어디다 쓸지는 모르겠지만, 있어야 할 자리에 있는 것 같다''고
-적었다.
-@<함수들@>=
+``I'm not sure how I'll want to use this,'' wrote Knuth; but ``it does seem to belong.''
+@<Functions@>=
 func (b *ZDD) coprodRec(f, g int32) int32 {
 	if f > g {
 		f, g = g, f
@@ -506,13 +515,14 @@ func (b *ZDD) coprodRec(f, g int32) int32 {
 	if r := b.cacheLookup(f, g, zopCoprod); r != null {
 		return r
 	}
-	@<만남을 재귀로 구한다@>@;
+	@<Find the meet recursively@>@;
 }
 
-@ 준위가 다르면 위쪽 족의 두 갈래를 합쳐 한 단 내려간다. 교집합을 짓는
-연산이니 $e_v$가 한쪽에만 있으면 결과에 남지 못하기 때문이다. 꼬리 재귀처럼
-보이지만 |r0|을 쓴 {\it 뒤에\/} 놓아 주어야 해서 고리로 접을 수 없다.
-@<만남을 재귀로 구한다@>=
+@ If the levels are different, we merge the two branches of the upper family and move
+down, because $e_v$ can't survive an intersection when only one side has it. This looks
+like a tail recursion, but it can't be folded into a loop: The merged family~|t| must be
+released {\it after\/} it has been used.
+@<Find the meet recursively@>=
 v, vf, vg := b.mem[f].lvl, b.mem[f].lvl, b.mem[g].lvl
 var r int32
 if vf != vg {
@@ -535,13 +545,14 @@ if vf != vg {
 }
 return b.memo(f, g, zopCoprod, r)
 
-@ 그리고 대칭차를 짓는 $f\mathbin{\Delta}g$가 있다.
+@ And then there's the operation $f\mathbin{\Delta}g$, which forms symmetric differences:
 $$f\mathbin{\Delta}g=\{\alpha\mathbin{\Delta}\beta\mid
 \alpha\in f,\ \beta\in g\}.$$
-준위가 같을 때 네 갈래를 다 봐야 하는 것이 앞의 것들과 다르다. $e_v$가
-결과에 남으려면 한쪽에만 있어야 하고(1쪽 갈래), 없으려면 양쪽에 다 있거나
-양쪽에 다 없어야 한다(0쪽 갈래).
-@<함수들@>=
+Unlike the previous operations, this one has to look at all four combinations of branches
+when the levels are equal. The element $e_v$ belongs to the result if it comes from just
+one side (the |hi| branch); it doesn't belong if it comes from both sides or from neither
+(the |lo| branch).
+@<Functions@>=
 func (b *ZDD) deltaRec(f, g int32) int32 {
 	if f > g {
 		f, g = g, f
@@ -561,10 +572,10 @@ func (b *ZDD) deltaRec(f, g int32) int32 {
 	if r := b.cacheLookup(f, g, zopDelta); r != null {
 		return r
 	}
-	@<대칭차 족을 재귀로 구한다@>@;
+	@<Find the family of symmetric differences recursively@>@;
 }
 
-@ @<대칭차 족을 재귀로 구한다@>=
+@ @<Find the family of symmetric differences recursively@>=
 var r0, r1 int32
 if vf != vg {
 	r0 = b.deltaRec(b.mem[f].lo, g)
@@ -583,20 +594,21 @@ if vf != vg {
 }
 return b.memo(f, g, zopDelta, b.uniqueFind(v, r0, r1))
 
-@* 나눗셈.
-몫과 나머지는 앞의 것들과 재귀의 결이 사뭇 다르다. 나쁜 경우에 얼마나 느릴지
-커누스도 모르겠다고 했다. 흔한 경우에는 곱게 빠르다.
+@* Division.
+The quotient and remainder operations have a somewhat different sort of recursion. Knuth
+said that he didn't know how slow they would be in the worst cases. ``In common cases,
+though, they are nice and fast.''
 
-몫 $f/g$는 이런 족이다. 집합 $\alpha$가 $f/g$에 드는 것은, $g$에 든 모든
-$\beta$에 대해 $\alpha\cap\beta=\emptyset$이고 $\alpha\cup\beta\in f$일
-때다. (그래서 $0/0$이 1, 곧 모든 부분집합의 족이 된다.) 나머지는
-$f\bmod g=f\setminus\bigl((f/g)\sqcup g\bigr)$이다.
+The quotient $f/g$ is the family of all sets $\alpha$ such that, for all $\beta\in g$,
+$\alpha\cap\beta=\emptyset$ and $\alpha\cup\beta\in f$. (In particular, $0/0$ turns out to
+be~1, the family of all subsets.) The remainder is
+$f\bmod g=f\setminus\bigl((f/g)\sqcup g\bigr)$.
 
-가장 쉬운 경우는 $g$가 원소 하나 $e_i$일 때다. 그때
-$f=f_0\lor(e_i\sqcup f_1)$인데, 여기서 $f_0=f\bmod e_i$이고 $f_1=f/e_i$다.
-$f$가 준위 $i$에 뿌리를 두었다면 이 둘이 바로 그 뿌리의 두 갈래다.
-쉬운 경우 둘을 먼저 짓는다.
-@<함수들@>=
+In the simplest case, $g$ is just a single element $e_i$. Then
+$f=f_0\lor(e_i\sqcup f_1)$, where $f_0=f\bmod e_i$ and $f_1=f/e_i$; and if $f$ is rooted at
+level~$i$, those two are simply the branches at its root. I implement these easy cases
+first, beginning with the remainder.
+@<Functions@>=
 func (b *ZDD) ezremRec(f, vg int32) int32 {
 	vf := b.mem[f].lvl
 	if vf == vg {
@@ -617,7 +629,7 @@ func (b *ZDD) ezremRec(f, vg int32) int32 {
 	return b.memo(f, e, zopRem, b.uniqueFind(vf, r0, r1))
 }
 
-@ @<함수들@>=
+@ @<Functions@>=
 func (b *ZDD) ezquotRec(f, vg int32) int32 {
 	vf := b.mem[f].lvl
 	if vf == vg {
@@ -637,10 +649,10 @@ func (b *ZDD) ezquotRec(f, vg int32) int32 {
 	return b.memo(f, e, zopQuot, b.uniqueFind(vf, r0, r1))
 }
 
-@ 일반적인 나눗셈은 미나토가 1994년에 낸 알고리즘이다. $g$를 뿌리에서
-두 쪽으로 가르고, 각각으로 나눈 몫의 교집합을 취한다.
+@ The algorithm for division in general is due to Minato, 1994. It splits $g$ into two
+parts at the root, divides by each of them, and takes the intersection of the quotients.
 @^Minato, Shin-ichi@>
-@<함수들@>=
+@<Functions@>=
 func (b *ZDD) quotRec(f, g int32) int32 {
 	switch {
 	case g == topsink:
@@ -655,15 +667,15 @@ func (b *ZDD) quotRec(f, g int32) int32 {
 	case f == g:
 		return topsink
 	case b.mem[g].lo == botsink && b.mem[g].hi == topsink:
-		return b.ezquotRec(f, b.mem[g].lvl) // $g$가 원소 하나다
+		return b.ezquotRec(f, b.mem[g].lvl) // $g$ is a single element
 	}
 	if r := b.cacheLookup(f, g, zopQuot); r != null {
 		return r
 	}
-	@<몫을 재귀로 구한다@>@;
+	@<Find the quotient recursively@>@;
 }
 
-@ @<몫을 재귀로 구한다@>=
+@ @<Find the quotient recursively@>=
 vg := b.mem[g].lvl
 f1 := b.ezquotRec(f, vg)
 r := b.quotRec(f1, b.mem[g].hi)
@@ -679,8 +691,9 @@ if r != botsink && b.mem[g].lo != botsink {
 }
 return b.memo(f, g, zopQuot, r)
 
-@ 나머지는 쉬운 경우 말고는 정의 그대로 힘들게 셈한다.
-@<함수들@>=
+@ Except in easy cases, the remainder is computed the hard way, straight from its
+definition.
+@<Functions@>=
 func (b *ZDD) remRec(f, g int32) int32 {
 	switch {
 	case g == botsink:
@@ -702,10 +715,10 @@ func (b *ZDD) remRec(f, g int32) int32 {
 	return b.memo(f, g, zopRem, r)
 }
 
-@ 족 대수의 문들. 결합 $f\sqcup g$, 서로소 짝만 모은 결합, 만남
-$f\sqcap g$, 대칭차 족 $f\mathbin{\Delta}g$, 그리고 몫 $f/g$와 나머지
-$f\bmod g$.
-@<함수들@>=
+@ Here are the doors for the algebra of families: the join $f\sqcup g$, the join of
+disjoint pairs only, the meet $f\sqcap g$, the family of symmetric differences
+$f\mathbin{\Delta}g$, the quotient $f/g$, and the remainder $f\bmod g$.
+@<Functions@>=
 func (b *ZDD) Join(f, g Func) Func         { return b.binary(zopProd, f, g) }
 func (b *ZDD) DisjointJoin(f, g Func) Func { return b.binary(zopDisprod, f, g) }
 func (b *ZDD) Meet(f, g Func) Func         { return b.binary(zopCoprod, f, g) }
@@ -714,25 +727,25 @@ func (b *ZDD) Delta(f, g Func) Func        { return b.binary(zopDelta, f, g) }
 func (b *ZDD) Quotient(f, g Func) Func  { return b.binary(zopQuot, f, g) }
 func (b *ZDD) Remainder(f, g Func) Func { return b.binary(zopRem, f, g) }
 
-@* 삼항 연산.
-BDD 때와 같은 셋이 있고, ZDD에만 있는 것이 둘 더 있다.
-@<자료 구조@>=
+@* Ternary operations.
+Three of these are the same as they were for BDDs, and two more exist only for ZDDs.
+@<Data structures@>=
 const (
 	zternMux   = int32(0) // $f{?}\,g{:}\,h$
 	zternMed   = int32(1) // $\langle fgh\rangle$
 	zternAnd3  = int32(2) // $f\cap g\cap h$
-	zternBuild = int32(3) // 노드 하나를 손수 짓는다
-	zternSym   = int32(4) // 대칭 함수
+	zternBuild = int32(3) // build a single node by hand
+	zternSym   = int32(4) // symmetric functions
 )
 
-@ |mux|의 특별한 경우 $h=\epsilon$이 ``$f$이면 $g$''를 준다. 이것은 정상
-연산자가 아니어서 이항으로는 다룰 수 없는데, 삼항 |mux|가 정상이라 여기
-얹혀 간다.
+@ The special case $h=1$ of |mux| gives ``$f$ implies $g$.'' That's a non-normal operator,
+so we couldn't handle it as a binary operation; but the ternary |mux| is normal, so it can
+come along for the ride.
 
-준위를 맞추는 고리가 둘이다. 족 |g|가 가장 위면 |g|를 내리고, |f|가 가장 위면
-|f|를 내린다. 내릴 때마다 쉬운 경우가 새로 생길 수 있으므로 그 자리에서
-다시 살핀다.
-@<함수들@>=
+There are two loops for bringing the levels into line. If |g| is on top, we move |g|
+down; if |f| is on top, we move |f| down. Every step might produce a new easy case, so we
+check for such cases on the spot.
+@<Functions@>=
 func (b *ZDD) muxRec(f, g, h int32) int32 {
 	switch {
 	case f == botsink:
@@ -749,11 +762,11 @@ func (b *ZDD) muxRec(f, g, h int32) int32 {
 		return g
 	}
 	vf, vg, vh := b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl
-	@<셋의 준위를 맞춘다@>@;
-	@<맞춘 뒤의 |mux|@>@;
+	@<Bring the three levels into line@>@;
+	@<Finish |mux| when the levels are in line@>@;
 }
 
-@ @<셋의 준위를 맞춘다@>=
+@ @<Bring the three levels into line@>=
 for {
 	for vg < vf && vg < vh {
 		g = b.mem[g].lo
@@ -786,7 +799,7 @@ for {
 	}
 }
 
-@ @<맞춘 뒤의 |mux|@>=
+@ @<Finish |mux| when the levels are in line@>=
 v := min(vf, vg, vh)
 if f == b.taut(v) {
 	b.ref(g)
@@ -800,7 +813,7 @@ if r := b.cacheLookup(f, g, key); r != null {
 	return r
 }
 var r0, r1 int32
-if v < vf { // 이때는 |v==vh|다
+if v < vf { // in this case |v==vh|
 	g0 := g
 	if vg == v {
 		g0 = b.mem[g].lo
@@ -808,13 +821,13 @@ if v < vf { // 이때는 |v==vh|다
 	r0, r1 = b.muxRec(f, g0, b.mem[h].lo), b.mem[h].hi
 	b.ref(r1)
 } else {
-	@<|f|가 꼭대기일 때의 두 갈래@>@;
+	@<Find the two branches when |f| is on top@>@;
 }
 return b.memo(f, g, key, b.uniqueFind(v, r0, r1))
 
-@ |g|나 |h|가 |v|보다 아래에서 갈라진다면, 그 족에는 $e_v$를 품은 집합이
-하나도 없다. 그러니 1쪽 갈래에서 그것들은 |botsink|가 된다.
-@<|f|가 꼭대기일 때의 두 갈래@>=
+@ If |g| or |h| branches below level~|v|, none of its sets contain~$e_v$. Therefore it
+becomes |botsink| in the |hi| branch.
+@<Find the two branches when |f| is on top@>=
 g0, g1, h0, h1 := g, botsink, h, botsink
 if vg == v {
 	g0, g1 = b.mem[g].lo, b.mem[g].hi
@@ -825,14 +838,15 @@ if vh == v {
 r0 = b.muxRec(b.mem[f].lo, g0, h0)
 r1 = b.muxRec(b.mem[f].hi, g1, h1)
 
-@ 중앙값 $\langle fgh\rangle$. 셋을 준위 차례로, 준위가 같으면 첨자 차례로
-늘어놓는다. 늘어놓고 나서도 |f|가 |g|보다 위에 있으면 |f|를 내리고 처음부터
-다시 늘어놓는다---|f|만 갖는 원소는 다수결에서 질 수밖에 없기 때문이다.
-@<함수들@>=
+@ For the median $\langle fgh\rangle$, we sort the three families by level, and by
+subscript when the levels are equal. If |f| is still above |g| after sorting, we move |f|
+down and sort again from scratch, because an element that only |f| has is bound to lose
+the vote.
+@<Functions@>=
 func (b *ZDD) medRec(f, g, h int32) int32 {
 	vf, vg, vh := b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl
 	for {
-		@<셋을 준위와 첨자 차례로 늘어놓는다@>@;
+		@<Sort the three by level and subscript@>@;
 		switch {
 		case h == botsink:
 			return b.andRec(f, g) // $\langle fg\emptyset\rangle=f\cap g$
@@ -851,10 +865,10 @@ func (b *ZDD) medRec(f, g, h int32) int32 {
 			vf = b.mem[f].lvl
 		}
 	}
-	@<중앙값을 재귀로 구한다@>@;
+	@<Find the median recursively@>@;
 }
 
-@ @<셋을 준위와 첨자 차례로 늘어놓는다@>=
+@ @<Sort the three by level and subscript@>=
 if vg < vf || (vg == vf && g < f) {
 	f, g, vf, vg = g, f, vg, vf
 }
@@ -865,7 +879,7 @@ if vg < vf || (vg == vf && g < f) {
 	f, g, vf, vg = g, f, vg, vf
 }
 
-@ @<중앙값을 재귀로 구한다@>=
+@ @<Find the median recursively@>=
 key := ternKey(h, zternMed)
 if r := b.cacheLookup(f, g, key); r != null {
 	return r
@@ -883,9 +897,10 @@ if vf < vh {
 }
 return b.memo(f, g, key, b.uniqueFind(vf, r0, r1))
 
-@ 세 족의 교집합. 준위를 맞추는 고리가 둘인데, |f|를 내릴 때는 |g|도 함께
-내려야 하므로 처음부터 다시 맞춘다.
-@<함수들@>=
+@ The intersection of three families also needs two loops to bring the levels into line.
+When the second loop moves |f| down, |g| has to go down with it, so we start again at the
+beginning.
+@<Functions@>=
 func (b *ZDD) and3Rec(f, g, h int32) int32 {
 	vf, vg, vh := b.mem[f].lvl, b.mem[g].lvl, b.mem[h].lvl
 restart:
@@ -905,11 +920,11 @@ restart:
 	if f == g {
 		return b.andRec(g, h)
 	}
-	@<|h|의 준위까지 맞춘다@>@;
-	@<맞춘 뒤의 세 겹 교집합@>@;
+	@<Bring |h| into line with them@>@;
+	@<Finish the threefold intersection when the levels are in line@>@;
 }
 
-@ @<|h|의 준위까지 맞춘다@>=
+@ @<Bring |h| into line with them@>=
 for vf != vh {
 	if vf < vh {
 		if h == botsink {
@@ -922,8 +937,8 @@ for vf != vh {
 	h, vh = b.mem[h].lo, b.mem[b.mem[h].lo].lvl
 }
 
-@ @<맞춘 뒤의 세 겹 교집합@>=
-@<셋을 첨자 차례로 놓는다@>@;
+@ @<Finish the threefold intersection when the levels are in line@>=
+@<Sort the three by subscript@>@;
 switch {
 case f == g:
 	return b.andRec(g, h)
@@ -944,7 +959,7 @@ r0 := b.and3Rec(b.mem[f].lo, b.mem[g].lo, b.mem[h].lo)
 r1 := b.and3Rec(b.mem[f].hi, b.mem[g].hi, b.mem[h].hi)
 return b.memo(f, g, key, b.uniqueFind(vf, r0, r1))
 
-@ @<셋을 첨자 차례로 놓는다@>=
+@ @<Sort the three by subscript@>=
 if f > g {
 	f, g = g, f
 }
@@ -955,11 +970,11 @@ if f > g {
 	f, g = g, f
 }
 
-@ 마지막은 좀 투박한 연산이다. ZDD를 밑에서부터 손수 쌓아 올릴 때 쓴다.
-$f=e_i$이고 |g|와 |h|의 뿌리가 $x_i$보다 아래에 있으면,
-$f{!}\ g{:}\ h$는 $x_i$에서 갈라지며 |g|와 |h|를 두 갈래로 삼는 노드를 준다.
-(다른 값이 들어오면 탈 없이 끝나기는 하되 뜻은 없다.)
-@<함수들@>=
+@ The last of these is a kludgy operation, for building ZDDs by hand from the bottom up. If
+$f=e_i$, and if the roots of |g| and |h| lie below~$x_i$, then $f{!}\ g{:}\ h$ is a node
+that branches on~$x_i$, with |g| and |h| as its two branches. (For any other values, it
+runs to completion without screwing up, but the result has no particular meaning.)
+@<Functions@>=
 func (b *ZDD) buildRec(f, g, h int32) int32 {
 	if f <= topsink {
 		b.ref(f)
@@ -977,9 +992,10 @@ func (b *ZDD) buildRec(f, g, h int32) int32 {
 	return b.uniqueFind(vf, g, h)
 }
 
-@ 삼항의 문들. 갈래 $(f{?}\,g{:}\,h)$, 다수결, 세 겹 교집합, 그리고
-$e_i$와 두 갈래를 받아 노드 하나를 손수 짓는 |Build|.
-@<함수들@>=
+@ Here are the ternary doors: if-then-else $(f{?}\,g{:}\,h)$, the majority, the threefold
+intersection, and |Build|, which takes $e_i$ and two branches and builds a single node by
+hand.
+@<Functions@>=
 func (b *ZDD) ternary(op int32, f, g, h Func) Func {
 	p, q, s := b.node(f), b.node(g), b.node(h)
 	b.drain()
@@ -1002,18 +1018,20 @@ func (b *ZDD) Build(e, lo, hi Func) Func {
 	return b.ternary(zternBuild, e, lo, hi)
 }
 
-@* 대칭 함수.
-남은 하나는 결이 아주 다른 삼항 연산이다. 첫째 인자는 노드, 둘째는 변수,
-셋째는 정수다.
+@* Symmetric functions.
+One more ternary operation remains, and it's of quite a different kind: Its first
+parameter is a node, its second parameter is a variable, and its third parameter is an
+integer.
 
-첫째 인자 |p|는 원소들의 목록인데 $e_{i_1}\lor\cdots\lor e_{i_t}$ 꼴이면 이상적이다.
-(꼴을 확인하지는 않는다. 0쪽 |lo| 포인터를 따라가며 만나는 준위들이 곧 목록이다.) 둘째 인자
-|v|는 변수이고 |k|는 정수다. 돌려주는 것은, {\it 목록에 든 변수 가운데
-$v$ 이상인 것이 정확히 $k$개 참이고 $v$보다 작은 것은 모두 거짓\/}인 함수다.
-예컨대 $|symfunc|(e_1\lor e_4\lor e_6,\,2,\,2)$는
-$\bar x_0\land\bar x_1\land S_2(x_4,x_6)$의 ZDD다.
-@^대칭 함수@>
-@<함수들@>=
+The first parameter, |p|, is a list of elements, ideally in the form
+$e_{i_1}\lor\cdots\lor e_{i_t}$. (The form isn't checked; the levels that we meet while
+following the |lo| pointers define the actual list.) The second, |v|, is a variable; and
+|k| is an integer. The result is the function that's true if and only if {\it exactly $k$
+of the listed variables $\ge v$ are true and all variables $<v$ are false}. For example,
+$|symfunc|(e_1\lor e_4\lor e_6,\,2,\,2)$ is the ZDD for
+$\bar x_0\land\bar x_1\land S_2(x_4,x_6)$.
+@^symmetric functions@>
+@<Functions@>=
 func (b *ZDD) symfunc(p, v, k int32) int32 {
 	vp := b.mem[p].lvl
 	for vp < v {
@@ -1021,18 +1039,19 @@ func (b *ZDD) symfunc(p, v, k int32) int32 {
 		vp = b.mem[p].lvl
 	}
 	if vp == b.n {
-		@<목록이 비었다@>@;
+		@<Return the answer when the list is empty@>@;
 	}
 	key := ternKey(b.taut(k), zternSym)
 	if r := b.cacheLookup(p, b.taut(v), key); r != null {
 		return r
 	}
-	@<대칭 함수를 재귀로 구한다@>@;
+	@<Find the symmetric function recursively@>@;
 }
 
-@ 목록이 비었으면 답이 뻔하다. 아직 $k$개를 더 켜야 하는데 켤 것이 없으면
-빈 족이고, 다 켰으면 남은 변수들은 무엇이든 좋다.
-@<목록이 비었다@>=
+@ If the list is empty, the answer is obvious. When we still need $k$ more variables to be
+true, but there's nothing left to turn on, the family is empty. When we've turned on
+enough of them, the remaining variables can be anything.
+@<Return the answer when the list is empty@>=
 if k > 0 {
 	return botsink
 }
@@ -1040,12 +1059,13 @@ q := b.taut(v)
 b.ref(q)
 return q
 
-@ 목록의 첫 변수 $x_{vp}$를 켤 것인가 말 것인가. 켜지 않으면 나머지에서
-$k$개를 켜야 하고, 켜면 $k-1$개를 켜야 한다. 그 둘이 노드 하나의 두 갈래가
-된다. 그러고 나서 $v$와 $vp$ 사이의 변수들---목록에 없으니 무엇이든 좋은
-것들---을 두 갈래가 같은 노드로 얹는다. BDD였다면 사라졌을 그 노드들이
-ZDD에서는 ``있어도 되고 없어도 된다''를 말한다.
-@<대칭 함수를 재귀로 구한다@>=
+@ Should the first variable on the list, $x_{vp}$, be true or not? If not, then $k$ of the
+others must be; if so, then $k-1$ of them. These two possibilities become the branches of
+a node. Afterwards we put a node with two equal branches on top, for each of the variables
+between $v$ and $vp$; they aren't on the list, so they can be anything. In a BDD those
+nodes would have vanished, but in a ZDD they're our way of saying ``present or absent, it
+doesn't matter.''
+@<Find the symmetric function recursively@>=
 q := b.symfunc(b.mem[p].lo, vp+1, k)
 if k > 0 {
 	r := b.symfunc(b.mem[p].lo, vp+1, k-1)
@@ -1058,12 +1078,13 @@ for vp > v {
 }
 return b.memo(p, b.taut(v), key, q)
 
-@ 투영 함수 $x_v$가 여기서 나온다. ``목록 $\{e_v\}$ 가운데 정확히 하나가
-참''인 함수이니 곧 $e_v$를 품은 부분집합이 모두 든 족이다. BDD에서는 노드
-하나로 끝나던 것이 ZDD에서는 이렇게 한 겹 돌아간다. ZDD가 다른 것을 간단히
-여기기 때문이다. 바깥으로 내는 |Sym|은 준위 0에서 시작해, |p|에 열거된 원소
-가운데 정확히 $k$개가 든 부분집합의 족을 준다.
-@<함수들@>=
+@ This is where the projection function $x_v$ comes from. It says that exactly one member of the
+list $\{e_v\}$ is true; in other words, it's the family of all subsets that contain~$e_v$.
+A single node was enough for this in a BDD, but a ZDD has to go the long way around,
+``because ZDDs are optimized for a different criterion of simplicity.'' The public
+operation |Sym| begins at level~0, and gives the family of all subsets that contain exactly
+$k$ of the elements listed in~|p|.
+@<Functions@>=
 func (b *ZDD) projection(v int32) int32 {
 	if b.vars[v].proj == null {
 		b.vars[v].proj = b.symfunc(b.vars[v].elt, 0, 1)
@@ -1082,12 +1103,12 @@ func (b *ZDD) Sym(p Func, k int) Func {
 	return b.wrap(b.symfunc(q, 0, int32(k)))
 }
 
-@* 세기와 열거.
-족에 든 집합이 몇 개인지 세는 일은 BDD 때보다 오히려 쉽다. 건너뛴 준위를
-2의 거듭제곱으로 갚아 줄 일이 없기 때문이다. ZDD에서 건너뛴다는 것은
-``그 원소는 없다''는 한 가지 뜻뿐이니, 두 갈래의 셈을 그냥 더하면 된다.
-바로 이것이 ZDD가 세는 일에 강한 까닭이다.
-@<함수들@>=
+@* Counting and enumeration.
+It's even easier to count the sets in a family than to count the solutions of a BDD,
+because there's no need to compensate for skipped levels with powers of~2. Skipping has
+only one meaning in a ZDD, namely that the element is absent; so we simply add the counts
+for the two branches. That's just why ZDDs are so good at counting.
+@<Functions@>=
 func (b *ZDD) Count(f Func) *big.Int {
 	p := b.node(f)
 	b.drain()
@@ -1107,9 +1128,10 @@ func (b *ZDD) countRec(p int32, seen map[int32]*big.Int) *big.Int {
 	return c
 }
 
-@ 크기와 옆모습과 버팀대. BDD 때와 같은 것들이다. 노드 수, 준위마다 쓰는
-노드 수, 그리고 그 족이 실제로 갈라 보는 원소들의 이름.
-@<함수들@>=
+@ Size, profile, and support are the same as they were for BDDs: the number of nodes; the
+number of nodes on each level; and the names of the elements that the family actually
+branches on.
+@<Functions@>=
 func (b *ZDD) Size(f Func) int {
 	seen := map[int32]bool{}
 	b.reach(b.node(f), seen)
@@ -1129,7 +1151,7 @@ func (b *ZDD) Profile(f Func) []int {
 	return prof
 }
 
-@ @<함수들@>=
+@ @<Functions@>=
 func (b *ZDD) Support(f Func) []int {
 	seen := map[int32]bool{}
 	b.reach(b.node(f), seen)
@@ -1143,10 +1165,10 @@ func (b *ZDD) Support(f Func) []int {
 	return slices.Compact(out)
 }
 
-@ 어떤 집합이 족에 드는지 묻는 일. 준위를 따라 내려가되, 물어보려는 집합의
-원소를 하나도 빠뜨리지 않고 다 지나야 한다. 건너뛴 준위에 그 원소가 있었다면
-그 집합은 족에 없는 것이다.
-@<함수들@>=
+@ Does a given set belong to a family? We go down through the levels, and we have to pass
+every one of the set's elements on the way. If one of them lies on a level that was
+skipped, the set isn't in the family.
+@<Functions@>=
 func (b *ZDD) Contains(f Func, set []int) bool {
 	p := b.node(f)
 	in := make(map[int32]bool, len(set))
@@ -1165,10 +1187,10 @@ func (b *ZDD) Contains(f Func, set []int) bool {
 	return p == topsink && need == 0
 }
 
-@ 하나씩 내놓는 열거. 족에 든 집합을 원소 이름의 오름차순 목록으로 준다. 참 싱크
-|topsink|에 이를 때마다 집합 하나가 완성된다. 넘겨받은 쪽이 그 목록을
-마음대로 간직해도 된다.
-@<함수들@>=
+@ Enumeration delivers the sets of a family one by one, each as a list of element names in
+increasing order. Whenever we arrive at |topsink|, another set is complete. Whoever
+receives the list is free to keep it.
+@<Functions@>=
 func (b *ZDD) Subsets(f Func) iter.Seq[[]int] {
 	p := b.node(f)
 	b.drain()
@@ -1193,10 +1215,10 @@ func (b *ZDD) walkSubsets(p int32, cur []int, yield func([]int) bool) bool {
 	return b.walkSubsets(b.mem[p].hi, append(cur, name), yield)
 }
 
-@ 무작위 추출. 준위를 내려가며 두 갈래에 달린 집합의 수를 견주어 동전을
-던진다. 족이 비었으면 둘째 값이 거짓이고, 난수원을 |nil|로 넘기면 전역
-난수원을 쓴다.
-@<함수들@>=
+@ For random sampling we go down through the levels, flipping a coin that's biased by the
+numbers of sets below the two branches. The second value returned is false if the family
+is empty. If the source of random numbers is given as |nil|, we use the global one.
+@<Functions@>=
 func (b *ZDD) Random(f Func, rnd *rand.Rand) ([]int, bool) {
 	p := b.node(f)
 	b.drain()
@@ -1222,24 +1244,26 @@ func (b *ZDD) Random(f Func, rnd *rand.Rand) ([]int, bool) {
 	return out, true
 }
 
-@* 최적화.
-족을 손에 쥐고 나면 세는 것 말고도 할 일이 있다. 원소마다 무게를 주고
-무게 합이 가장 큰 집합을 찾는 것이다. 조합론에서 자주 나오는 꼴인데---
-최대 가중 독립집합, 가장 긴 단순 경로, 가장 비싼 타일링---어느 것이나
-원래 문제로는 NP-어려운 것들이다. 그런데 답의 족을 ZDD로 지어 놓고 나면
-마디 수에 정비례하는 시간에 풀린다. 값은 ZDD를 짓는 데 이미 다 치렀다.
-@^최대 가중 독립집합@>
+@* Optimization.
+Once we have a family in hand, there's more to do with it than counting. We can give a
+weight to each element, and look for a set whose total weight is greatest. Such problems
+come up often in combinatorics---an independent set of maximum weight, a longest simple
+path, a most expensive tiling---and in their original form they're all NP-hard. But if we've
+managed to represent the family of all answers as a ZDD, the problem can be solved in time
+proportional to the number of nodes. The price was already paid when the ZDD was built.
+@^maximum-weight independent set@>
 
-마디 $p$에 달린 부분족에서 가장 무거운 집합의 무게를 $B(p)$라 하면
-$$B(p)=\max\bigl(B(\hbox{lo}),\ w_{e(p)}+B(\hbox{hi})\bigr),\qquad B(\top)=0$$
-이다. ZDD에서는 마디를 건너뛰는 것이 곧 ``그 원소는 없다''는 뜻이므로
-무관한 원소를 따로 챙길 일이 없다. BDD였다면 건너뛴 준위마다 무게가
-양수인지 따져 보아야 했을 것이다.
+Let $B(p)$ be the weight of a heaviest set in the subfamily below node~$p$. Then
+$$B(p)=\max\bigl(B(\hbox{lo}),\ w_{e(p)}+B(\hbox{hi})\bigr),\qquad B(\top)=0.$$
+Skipping a level in a ZDD means precisely that the element is absent, so we needn't worry
+about irrelevant elements. With a BDD, we would have had to check whether the weight is
+positive at each level skipped.
 
-@ 밑싹이 $\bot$인 갈래에는 집합이 하나도 없으니 견줄 것이 없다. 축약
-규칙 덕에 |hi| 쪽은 결코 $\bot$이 아니므로, 마디 하나에서 견줄 것은 늘
-하나 아니면 둘이다. 무게 표에 없는 원소는 무게가 0이라고 친다.
-@<함수들@>=
+@ There are no sets at all below $\bot$, so a branch that goes there has nothing to offer.
+The |hi| branch never goes to~$\bot$, thanks to the reduction rule; hence at each node
+there's always either one candidate or two. An element that isn't in the table of weights
+is considered to have weight~0.
+@<Functions@>=
 func (b *ZDD) weightAt(p int32, w []int) int {
 	if e := int(b.vars[b.mem[p].lvl].name); e < len(w) {
 		return w[e]
@@ -1262,10 +1286,9 @@ func (b *ZDD) bestRec(p int32, w []int, best map[int32]int) int {
 	return v
 }
 
-@ 바깥으로 내는 문이다. 족이 비었으면 셋째 값이 거짓이다. 가장
-{\it 가벼운\/} 집합을 찾고 싶으면 무게의 부호를 뒤집어 넘기고 답의
-부호를 도로 뒤집으면 된다.
-@<함수들@>=
+@ This is the door to the outside. The third value returned is false if the family is
+empty. To find a {\it lightest\/} set, negate all the weights, and then negate the answer.
+@<Functions@>=
 func (b *ZDD) MaxWeight(f Func, w []int) ([]int, int, bool) {
 	p := b.node(f)
 	b.drain()
@@ -1274,13 +1297,14 @@ func (b *ZDD) MaxWeight(f Func, w []int) ([]int, int, bool) {
 	}
 	best := map[int32]int{}
 	total := b.bestRec(p, w, best)
-	@<가장 무거운 집합을 되짚는다@>@;
+	@<Retrace a heaviest set@>@;
 }
 
-@ 값을 다 구해 두었으니 되짚기는 뿌리에서 한 번 내려가면 끝난다. 마디마다
-|hi| 쪽 값이 그 마디의 값과 같으면 그 원소를 골랐던 것이다. 여기서 부르는
-|bestRec|은 이미 적어 둔 값을 꺼내 올 뿐이다.
-@<가장 무거운 집합을 되짚는다@>=
+@ Now that all the values are known, a single trip down from the root suffices to retrace
+our steps. If the value obtained from the |hi| branch equals the value of the node, the
+element was chosen. The calls of |bestRec| here merely fetch values that have already been
+recorded.
+@<Retrace a heaviest set@>=
 var out []int
 for p > topsink {
 	if b.weightAt(p, w)+b.bestRec(b.mem[p].hi, w, best) == best[p] {
@@ -1293,10 +1317,10 @@ for p > topsink {
 slices.Sort(out)
 return out, total, true
 
-@* 시험.
-ZDD의 시험은 족을 통째로 비트마스크로 적어 놓고 맞대어 보는 것이다.
-원소가 다섯이면 부분집합이 서른둘이니, 족 하나가 |uint32| 한 개에 들어간다.
-그 서른두 비트를 가지고 온갖 연산을 손으로 셈해 두고 ZDD가 낸 답과 견준다.
+@* Testing.
+To test ZDDs, we write down an entire family as a bit mask and compare. Five elements
+have 32 subsets, so a family fits into a single |uint32|. We work out every operation by
+hand on those 32 bits, and check that the ZDD gives the same answer.
 @(zdd_test.go@>=
 package bdd
 
@@ -1306,9 +1330,9 @@ import (
 	"testing"
 )
 
-const zn = 5 // 원소의 수; 부분집합은 서른둘
+const zn = 5 // the number of elements; there are 32 subsets
 
-type fam uint32 // 비트 $s$가 서면 부분집합 $s$가 족에 든다
+type fam uint32 // bit $s$ is on if subset $s$ belongs to the family
 
 func famOf(z *ZDD, f Func) fam {
 	var m fam
@@ -1322,10 +1346,10 @@ func famOf(z *ZDD, f Func) fam {
 	return m
 }
 
-@ 거꾸로 비트마스크에서 ZDD를 짓는 손. 부분집합 하나하나를 원소들의 결합으로
-짓고---$\epsilon$에서 시작해 $e_k$를 차례로 결합한다---그것들을 다 합집합한다.
-이 짓는 방식 자체가 |Join|과 |Union|을 쓰므로, 지어 놓고 다시 읽어 보는
-것만으로도 두 연산이 시험된다.
+@ Conversely, the next routine makes a ZDD from a bit mask. Each individual subset is built
+as a join of elements, starting with $\epsilon$ and joining the $e_k$ in turn; and then the
+union of all of them is formed. This method uses |Join| and |Union|, so those two
+operations are already tested when we merely build a family and read it back.
 @(zdd_test.go@>=
 func mk(z *ZDD, m fam) Func {
 	f := z.Empty()
@@ -1344,9 +1368,9 @@ func mk(z *ZDD, m fam) Func {
 	return f
 }
 
-@ 족의 대수는 죄다 ``$f$에서 하나, $g$에서 하나 골라 무언가를 짓는다''는
-꼴이므로, 그 짝짓기를 한 번만 적어 두고 짓는 방식만 갈아 끼운다.
-나눗셈만은 정의를 그대로 옮겨 적는다.
+@ The algebra of families always has the form ``choose one from $f$ and one from $g$, and
+make something.'' So we write the pairing just once, and plug in different ways of making
+things. Division is the only exception; it's copied directly from the definition.
 @(zdd_test.go@>=
 func pairOp(m, n fam, op func(a, b int) (int, bool)) fam {
 	var r fam
@@ -1362,8 +1386,8 @@ func pairOp(m, n fam, op func(a, b int) (int, bool)) fam {
 	return r
 }
 
-@ 몫 $f/g$는 이런 족이다. 집합 $\alpha$가 드는 것은 $g$에 든 모든 $\beta$에
-대해 $\alpha\cap\beta=\emptyset$이고 $\alpha\cup\beta\in f$일 때다.
+@ Remember that a set $\alpha$ belongs to the quotient $f/g$ when, for all $\beta\in g$, we
+have $\alpha\cap\beta=\emptyset$ and $\alpha\cup\beta\in f$.
 @(zdd_test.go@>=
 func bruteQuot(m, n fam) fam {
 	if n == 0 {
@@ -1384,9 +1408,9 @@ func bruteQuot(m, n fam) fam {
 	return r
 }
 
-@ 이제 열 가지 연산을 한자리에서 맞대어 본다. 무작위 족 둘을 지어 놓고
-합집합·교집합·차집합·대칭차, 결합·서로소 결합·만남·델타, 몫·나머지를
-모두 검사한다.
+@ Now we compare ten operations at one sitting. Two random families are built, and we check
+them all: union, intersection, difference, symmetric difference; join, disjoint join, meet,
+delta; quotient and remainder.
 @(zdd_test.go@>=
 func TestZDDAlgebra(t *testing.T) {
 	z := NewZDD(zn)
@@ -1395,17 +1419,17 @@ func TestZDDAlgebra(t *testing.T) {
 		mm, nn := fam(rnd.Uint32()), fam(rnd.Uint32())
 		f, g := mk(z, mm), mk(z, nn)
 		if got := famOf(z, f); got != mm {
-			t.Fatalf("%d번째: 지은 족이 %x여야 하는데 %x", it, mm, got)
+			t.Fatalf("iteration %d: the family built should be %x, but it's %x", it, mm, got)
 		}
 		check := func(name string, got Func, want fam) {
 			if g := famOf(z, got); g != want {
-				t.Fatalf("%d번째: %s가 %x여야 하는데 %x", it, name, want, g)
+				t.Fatalf("iteration %d: %s should be %x, but it's %x", it, name, want, g)
 			}
 		}
-		@<열 가지 연산을 맞댄다@>@;
+		@<Compare the ten operations@>@;
 		if it%37 == 0 {
 			if err := z.Check(); err != nil {
-				t.Fatalf("%d번째: %v", it, err)
+				t.Fatalf("iteration %d: %v", it, err)
 			}
 		}
 	}
@@ -1414,7 +1438,7 @@ func TestZDDAlgebra(t *testing.T) {
 	}
 }
 
-@ @<열 가지 연산을 맞댄다@>=
+@ @<Compare the ten operations@>=
 union := func(a, b int) (int, bool) { return a | b, true }
 check("Union", z.Union(f, g), mm|nn)
 check("Intersect", z.Intersect(f, g), mm&nn)
@@ -1431,9 +1455,9 @@ q := bruteQuot(mm, nn)
 check("Quotient", z.Quotient(f, g), q)
 check("Remainder", z.Remainder(f, g), mm&^pairOp(q, nn, union))
 
-@ 삼항 연산과 대칭 함수. 그 가운데 |Sym|은 목록에 든 원소 가운데 정확히 $k$개를 품은
-부분집합의 족이어야 한다. 목록으로 삼을 수 있는 서른한 가지를 모두, $k$는
-0부터 5까지 모두 훑으니 백여든여섯 가지를 다 확인하는 셈이다.
+@ Next come ternary operations and symmetric functions. The result of |Sym| should be the
+family of all subsets that contain exactly $k$ of the elements on a list. We try all 31 of
+the nonempty lists, and all values of~$k$ from 0 to~5; that makes 186 cases altogether.
 @(zdd_test.go@>=
 func TestZDDTernaryAndSym(t *testing.T) {
 	z := NewZDD(zn)
@@ -1442,23 +1466,23 @@ func TestZDDTernaryAndSym(t *testing.T) {
 		mm, nn, oo := fam(rnd.Uint32()), fam(rnd.Uint32()), fam(rnd.Uint32())
 		f, g, h := mk(z, mm), mk(z, nn), mk(z, oo)
 		if got := famOf(z, z.Ite(f, g, h)); got != (mm&nn)|(^mm&oo) {
-			t.Fatalf("%d번째: Ite 틀림", it)
+			t.Fatalf("iteration %d: Ite is wrong", it)
 		}
 		if got := famOf(z, z.Median(f, g, h)); got != (mm&nn)|(mm&oo)|(nn&oo) {
-			t.Fatalf("%d번째: Median 틀림", it)
+			t.Fatalf("iteration %d: Median is wrong", it)
 		}
 		if got := famOf(z, z.And3(f, g, h)); got != mm&nn&oo {
-			t.Fatalf("%d번째: And3 틀림", it)
+			t.Fatalf("iteration %d: And3 is wrong", it)
 		}
 	}
-	@<대칭 함수를 모조리 훑는다@>@;
-	@<투영 함수와 온 족을 확인한다@>@;
+	@<Try all the symmetric functions@>@;
+	@<Check the projection functions and the universe@>@;
 	if err := z.Check(); err != nil {
 		t.Fatal(err)
 	}
 }
 
-@ @<대칭 함수를 모조리 훑는다@>=
+@ @<Try all the symmetric functions@>=
 for list := 1; list < 1<<zn; list++ {
 	p := z.Empty()
 	for e := 0; e < zn; e++ {
@@ -1480,12 +1504,12 @@ for list := 1; list < 1<<zn; list++ {
 			}
 		}
 		if got := famOf(z, z.Sym(p, k)); got != want {
-			t.Fatalf("Sym(%b,%d)이 %x여야 하는데 %x", list, k, want, got)
+			t.Fatalf("Sym(%b,%d) should be %x, but it's %x", list, k, want, got)
 		}
 	}
 }
 
-@ @<투영 함수와 온 족을 확인한다@>=
+@ @<Check the projection functions and the universe@>=
 for e := 0; e < zn; e++ {
 	var want fam
 	for s := 0; s < 1<<zn; s++ {
@@ -1494,15 +1518,15 @@ for e := 0; e < zn; e++ {
 		}
 	}
 	if got := famOf(z, z.Var(e)); got != want {
-		t.Fatalf("Var(%d)가 %x여야 하는데 %x", e, want, got)
+		t.Fatalf("Var(%d) should be %x, but it's %x", e, want, got)
 	}
 }
 if got := famOf(z, z.Universe()); got != ^fam(0) {
-	t.Fatalf("Universe가 온 족이 아니다: %x", got)
+	t.Fatalf("Universe isn't the family of all subsets: %x", got)
 }
 
-@ 세기와 물음과 뽑기. 물음을 맡은 |Contains|는 부분집합 서른두 가지를 모두 물어보고,
-|Random|은 삼백 번 뽑아 본다.
+@ Then we test counting, membership, and sampling. We ask |Contains| about all 32 subsets,
+and draw 300 samples with |Random|.
 @(zdd_test.go@>=
 func TestZDDCountContainsRandom(t *testing.T) {
 	z := NewZDD(zn)
@@ -1516,17 +1540,17 @@ func TestZDDCountContainsRandom(t *testing.T) {
 			}
 		}
 		if got := z.Count(f); got.Cmp(big.NewInt(int64(n))) != 0 {
-			t.Fatalf("%d번째: %d개여야 하는데 %v개", it, n, got)
+			t.Fatalf("iteration %d: the count should be %d, but it's %v", it, n, got)
 		}
-		@<모든 부분집합에 대해 |Contains|를 묻는다@>@;
-		@<족에서 무작위로 뽑아 본다@>@;
+		@<Ask |Contains| about every subset@>@;
+		@<Draw random samples from the family@>@;
 	}
 	if err := z.Check(); err != nil {
 		t.Fatal(err)
 	}
 }
 
-@ @<모든 부분집합에 대해 |Contains|를 묻는다@>=
+@ @<Ask |Contains| about every subset@>=
 for s := 0; s < 1<<zn; s++ {
 	var set []int
 	for e := 0; e < zn; e++ {
@@ -1535,14 +1559,14 @@ for s := 0; s < 1<<zn; s++ {
 		}
 	}
 	if z.Contains(f, set) != (mm>>uint(s)&1 == 1) {
-		t.Fatalf("%d번째: Contains(%v) 틀림", it, set)
+		t.Fatalf("iteration %d: Contains(%v) is wrong", it, set)
 	}
 }
 
-@ @<족에서 무작위로 뽑아 본다@>=
+@ @<Draw random samples from the family@>=
 if n == 0 {
 	if _, ok := z.Random(f, rnd); ok {
-		t.Fatalf("%d번째: 빈 족에서 뽑혔다", it)
+		t.Fatalf("iteration %d: sampled an empty family", it)
 	}
 	continue
 }
@@ -1550,24 +1574,24 @@ hits := map[int]int{}
 for i := 0; i < 300; i++ {
 	s, ok := z.Random(f, rnd)
 	if !ok {
-		t.Fatalf("%d번째: 뽑히지 않았다", it)
+		t.Fatalf("iteration %d: no sample was found", it)
 	}
 	bits := 0
 	for _, e := range s {
 		bits |= 1 << e
 	}
 	if mm>>uint(bits)&1 == 0 {
-		t.Fatalf("%d번째: 뽑힌 %v가 족에 없다", it, s)
+		t.Fatalf("iteration %d: the sample %v isn't in the family", it, s)
 	}
 	hits[bits]++
 }
 if n <= 3 && len(hits) != n {
-	t.Fatalf("%d번째: %d개 가운데 %d개만 뽑혔다", it, n, len(hits))
+	t.Fatalf("iteration %d: of %d sets, only %d were sampled", it, n, len(hits))
 }
 
-@ 최적화의 시험은 무식하게 다 견주는 것이다. 무작위 족과 무작위 무게를
-놓고 서른두 부분집합을 손으로 훑어 가장 무거운 것을 찾는다. 무게가 같은
-집합이 여럿일 수 있으니 집합 자체를 견주지는 않고, 무게와 소속을 따로 본다.
+@ Optimization is tested by brute force. Given a random family and random weights, we go
+through the 32 subsets by hand and find the heaviest. Several sets might be equally heavy,
+so we don't compare the sets themselves; we check weight and membership separately.
 @(zdd_test.go@>=
 func TestMaxWeight(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(31, 41))
@@ -1580,51 +1604,51 @@ func TestMaxWeight(t *testing.T) {
 		}
 		f := mk(z, m)
 		got, weight, ok := z.MaxWeight(f, w)
-		@<가장 무거운 집합을 손으로 찾는다@>@;
-		@<낸 답을 셋으로 따진다@>@;
+		@<Find the heaviest weight by hand@>@;
+		@<Check the answer in three ways@>@;
 	}
 }
 
-@ 서른두 부분집합 가운데 족에 든 것만 훑어 무게를 더해 본다.
-@<가장 무거운 집합을 손으로 찾는다@>=
+@ We add up the weights of every subset that belongs to the family.
+@<Find the heaviest weight by hand@>=
 want, found := 0, false
-		for s := 0; s < 1<<zn; s++ {
-			if m>>uint(s)&1 == 0 {
-				continue
-			}
-			sum := 0
-			for e := 0; e < zn; e++ {
-				if s>>e&1 == 1 {
-					sum += w[e]
-				}
-			}
-			if !found || sum > want {
-				want, found = sum, true
-			}
+for s := 0; s < 1<<zn; s++ {
+	if m>>uint(s)&1 == 0 {
+		continue
+	}
+	sum := 0
+	for e := 0; e < zn; e++ {
+		if s>>e&1 == 1 {
+			sum += w[e]
 		}
+	}
+	if !found || sum > want {
+		want, found = sum, true
+	}
+}
 
-@ 무게가 맞는가, 낸 집합이 정말 족에 들어 있는가, 그 집합의 무게를 다시
-더하면 낸 무게가 나오는가.
-@<낸 답을 셋으로 따진다@>=
+@ Is the weight correct? Is the set really in the family? And if we add up the weights of
+that set again, do we get the weight that was reported?
+@<Check the answer in three ways@>=
 if ok != found {
-	t.Fatalf("족 %#x: 답이 있느냐를 %v라 했는데 %v다", m, found, ok)
+	t.Fatalf("family %#x: existence of an answer should be %v, but it's %v", m, found, ok)
 }
 if !ok {
 	continue
 }
 if weight != want {
-	t.Fatalf("족 %#x, 무게 %v: 가장 무거운 것이 %d인데 %d라 한다",
+	t.Fatalf("family %#x, weights %v: the maximum should be %d, but it's %d",
 		m, w, want, weight)
 }
 if !z.Contains(f, got) {
-	t.Fatalf("족 %#x: 내놓은 %v가 족에 없다", m, got)
+	t.Fatalf("family %#x: the answer %v isn't in the family", m, got)
 }
 sum := 0
 for _, e := range got {
 	sum += w[e]
 }
 if sum != weight {
-	t.Fatalf("집합 %v의 무게는 %d인데 %d라 한다", got, sum, weight)
+	t.Fatalf("set %v has weight %d, but %d was reported", got, sum, weight)
 }
 
-@* 색인.
+@* Index.
