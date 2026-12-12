@@ -1,4 +1,4 @@
-\def\title{The ZDD engine}
+\def\title{THE ZDD ENGINE}
 
 @s Func int
 @s big.Int int

@@ -1,4 +1,4 @@
-\def\title{Variable reordering}
+\def\title{VARIABLE REORDERING}
 
 @s Func int
 @s base int
