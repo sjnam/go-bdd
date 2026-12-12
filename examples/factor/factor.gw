@@ -1,37 +1,38 @@
-\input kotexgweb
-
-\def\title{곱의 합 인수분해}
+\def\title{FACTORING SUMS OF PRODUCTS}
 
 @s Func int
 @s ZDD int
 
-@* 들어가며.
-불 함수를 적는 가장 흔한 꼴은 {\it 곱의 합\/}이다. 리터럴을 곱해 항을
-만들고 항을 더한다. 예를 들어
+@* Introduction.
+The most common way to write a Boolean function is a {\it sum of products}. We
+multiply literals to make terms, and we add the terms together. For example,
 $$f=ae+af+ag+bce+bcf+bcg+bd$$
-는 항이 일곱이고 리터럴이 열일곱이다. 그런데 같은 함수를
-$$f=(a+bc)(e+f+g)+bd$$
-로 적으면 리터럴이 여덟이다. 회로로 만들면 트랜지스터 수가 리터럴 수에
-거의 비례하므로, 이 다시 적기가 곧 돈이다. 이 일을 {\it 인수분해\/}라
-한다.
-@^인수분해@>
+has seven terms and seventeen literals. But we can write the same function as
+$$f=(a+bc)(e+f+g)+bd,$$
+with only eight literals. When we make a circuit, the number of transistors is
+nearly proportional to the number of literals; so it pays to rewrite formulas
+in this way. The process is called {\it factoring}.
+@^factoring@>
 
-@ 인수분해기가 하루 종일 하는 일은 큐브의 {\it 집합\/}을 주무르는
-것이다. 더하고, 빼고, 나누고, 곱한다. 그래서 미나토는 1993년에 그
-집합을 담을 자료 구조로 ZDD를 내놓았고, 이듬해에 그 위에서 바로 도는
-인수분해 알고리즘을 내놓았다. 이 프로그램은 그 둘째 논문을 옮긴 것이다.
+@ A program that factors spends its whole day fiddling with {\it sets\/} of
+cubes. It adds them, subtracts them, divides them, and multiplies them. That's
+why Minato introduced ZDDs in 1993, as a data structure to hold such sets. The
+following year he showed how to divide them, and in 1996 he published a method
+of factoring that works directly on ZDDs. The program below is in the same
+spirit.
 @^Minato, Shin-ichi@>
 
-여기서 쓰는 연산이 몫 $f/g$와 나머지 $f\bmod g$다. 앞의 예제들이 한
-번도 부르지 않은 것들인데, 그럴 만도 하다---이 둘은 애초에 이 일을
-하라고 만들어진 연산이기 때문이다.
+The key operations are the quotient, $f/g$, and the remainder, $f\bmod g$. None
+of the other examples has any use for them, except the \.{BDDL} calculator. And
+no wonder, because factoring is what these two were invented for in the first
+place.
 
-@ 부르는 법은 이렇다.
+@ Here's how to run the program:
 $$\vbox{\halign{\.{#}\hfil\cr
 go run .\cr
 go run . -e ab+ac+ad+bc+bd+cd\cr
 go run . -k 11\cr}}$$
-모두 눈 깜짝할 사이에 끝난다.
+All of these finish in the twinkling of an eye.
 @c
 package main
 
@@ -44,46 +45,49 @@ import (
 	"github.com/sjnam/bdd"
 )
 
-@<자료 구조@>
+@<Data structures@>
 
-@<함수들@>
+@<Functions@>
 
 func main() {
-	@<명령줄을 읽는다@>@;
-	@<우주를 넓혀 가며 재어 본다@>@;
-	@<보기들을 인수분해한다@>@;
-	@<펼쳤다 도로 접는다@>@;
+	@<Read the command line@>@;
+	@<Measure what happens when the universe gets larger@>@;
+	@<Factor the examples@>@;
+	@<Multiply something out and fold it up again@>@;
 }
 
-@ @<명령줄을 읽는다@>=
-e := flag.String("e", "", "인수분해할 곱의 합 (비우면 보기들을 쓴다)")
-k := flag.Int("k", 8, "이 크기로 펼쳤다 도로 접어 본다")
+@ @<Read the command line@>=
+e := flag.String("e", "", "sum of products to be factored (default: some examples)")
+k := flag.Int("k", 8, "size of the product to multiply out and fold up again")
 flag.Parse()
 
-@* 왜 ZDD인가.
-큐브의 집합이 왜 하필 ZDD인지부터 보고 가자. 변수가 여럿인 회로에서
-큐브 하나에 드는 리터럴은 대개 몇 개뿐이다. 나머지 리터럴은 그 큐브에
-{\it 없다\/}. 이런 성긴 족을 담을 때 두 자료 구조의 처지가 갈린다.
+@* The case for ZDDs.
+Let's first see why a set of cubes wants to be a ZDD. In a circuit with many
+variables, a cube usually contains only a few literals, and all the others are
+{\it absent}. The two kinds of diagrams part company when they're asked to hold
+a sparse family like that.
 
-BDD는 특성 함수를 담는다. ``이 배정이 족에 드는가''를 묻는 함수이므로,
-큐브에 나오지 않는 리터럴마다 ``그것은 0이어야 한다''고 못박는 마디가
-하나씩 필요하다. ZDD의 축약 규칙은 바로 그 마디를 없앤다. 그래서 족이
-그대로여도 우주를 넓히면 BDD만 자라고 ZDD는 꿈쩍하지 않는다.
-@^성긴 족@>
-@<우주를 넓혀 가며 재어 본다@>=
-fmt.Println("== 같은 족을 두 자료 구조에 담으면 ==")
+A BDD holds the characteristic function, which answers the question ``Does this
+assignment belong to the family?'' So for every literal that does not occur in a
+cube, there has to be a node to insist that it's~0. Those are precisely the
+nodes that the reduction rule of ZDDs does away with. Therefore if we enlarge
+the universe while the family stays the same, only the BDD gets larger; the ZDD
+doesn't budge.
+@^sparse families@>
+@<Measure what happens when the universe gets larger@>=
+fmt.Println("== the same family in two data structures ==")
 for _, u := range []int{34, 68, 136, 272, 544} {
 	z := bdd.NewZDD(u)
 	f := parse(z, spread(5))
-	@<같은 족을 BDD로도 담아 |g|를 얻는다@>@;
-	fmt.Printf("리터럴 자리 %3d개, 큐브 %d개:  ZDD %3d마디,  BDD %4d마디\n",
+	@<Let |g| be a BDD for the same family@>@;
+	fmt.Printf("%3d possible literals, %d cubes:  ZDD %3d nodes,  BDD %4d nodes\n",
 		u, cubes(z, f), z.Size(f), b.Size(g))
 }
 
-@ BDD 쪽은 정의를 그대로 옮긴다. 큐브 하나가 배정 하나이므로, 그
-큐브에 드는 리터럴은 1이고 나머지는 모두 0이라고 적은 다음, 큐브들을
-논리합으로 잇는다.
-@<같은 족을 BDD로도 담아 |g|를 얻는다@>=
+@ For the BDD we simply transcribe the definition. Each cube is one assignment,
+in which the literals of the cube are~1 and all the others are~0; then we take
+the OR over all cubes.
+@<Let |g| be a BDD for the same family@>=
 b := bdd.New()
 x := make([]bdd.Func, u)
 for i := range x {
@@ -106,26 +110,28 @@ for c := range z.Subsets(f) {
 	g = b.Or(g, t)
 }
 
-@ 재어 보면 이렇게 나온다.
-$$\vbox{\halign{\hfil#\quad&\hfil#\quad&\hfil#\quad&\hfil#\quad&\hfil#\quad&\hfil#\cr
-리터럴 자리&34&68&136&272&544\cr
+@ Here's what we get.
+$$\vbox{\halign{#\hfil\quad&\hfil#\quad&\hfil#\quad&\hfil#\quad&\hfil#\quad&\hfil#\cr
+possible literals&34&68&136&272&544\cr
 \noalign{\smallskip\hrule\smallskip}
 ZDD&12&12&12&12&12\cr
 BDD&52&86&154&290&562\cr}}$$
-BDD는 우주 크기에 정확히 정비례해 자라고 ZDD는 열두 마디에 머문다.
-큐브 스물다섯 개짜리 족 하나에서 이 정도니, 실제 인수분해기가 다루는
-수만 개짜리 족에서는 견줄 것이 못 된다.
+The BDD always has 18 nodes more than there are possible literals, while the ZDD
+stays at twelve. And that's for a single family of twenty-five cubes. In a real
+factoring program, whose families have tens of thousands, there's no comparison.
 
-@* 리터럴과 큐브.
-변수 하나에 리터럴이 둘 있으므로 원소를 둘씩 준다. 변수 $i$의 긍정
-리터럴은 $2i$, 부정 리터럴은 $2i+1$이다. 짝을 붙여 두면 같은 변수의
-두 리터럴이 ZDD에서 이웃하게 되어, 한 큐브에 둘 다 들 수 없다는
-사정이 위아래로 멀리 퍼지지 않는다.
+@* Literals and cubes.
+Every variable has two literals, so we give it two elements. The positive
+literal of variable~$i$ is element $2i$, and the negative literal is element
+$2i+1$. Then the two literals of a variable are neighbors in the ZDD. They can't
+both be in the same cube; and when they're close together, that fact doesn't
+make itself felt far above and below.
 
-식은 소문자 한 글자를 변수로 삼아 적는다. 따옴표가 붙으면 부정이고,
-붙여 쓰면 곱, \.{+}로 이으면 합이다.
-@^리터럴@>
-@<함수들@>=
+In a formula, every lowercase letter is a variable. An apostrophe after it means
+negation; juxtaposition means product; and the terms of a sum are joined
+by~\.{+}.
+@^literals@>
+@<Functions@>=
 func parse(z *bdd.ZDD, s string) bdd.Func {
 	f := z.Empty()
 	for _, term := range strings.Split(s, "+") {
@@ -146,10 +152,11 @@ func parse(z *bdd.ZDD, s string) bdd.Func {
 	return f
 }
 
-@ 항의 수와 리터럴의 수는 자주 물어본다. 항의 수는 족의 크기이고,
-리터럴의 수는 큐브들의 크기를 다 더한 것이다. 이 프로그램이 다루는
-식은 항이 int에 넉넉히 들어간다.
-@<함수들@>=
+@ We often ask for the number of terms and the number of literals. The first is
+the size of the family, and the second is the sum of the sizes of the cubes. In
+this program we deal only with formulas whose number of terms fits easily into
+an |int|.
+@<Functions@>=
 func cubes(z *bdd.ZDD, f bdd.Func) int {
 	return int(z.Count(f).Int64())
 }
@@ -162,24 +169,26 @@ func rawLits(z *bdd.ZDD, f bdd.Func) int {
 	return n
 }
 
-@* 인수분해한 식.
-인수분해의 결과는 족이 아니라 {\it 나무\/}다. 잎은 리터럴이고 가지는
-합이거나 곱이다. 여기에 상수 둘이 더 필요하다. 빈 족 0과, 빈 큐브
-하나만 든 단위 족 1이다. 1을 적을 자리를 마련해 두지 않으면
-$(1+a)(b+c)(d+e)$ 같은 답을 적을 수 없다---실제로 처음에 그것을
-빠뜨렸다가 되펼침 검사에 걸렸다.
-@<자료 구조@>=
+@* Factored forms.
+The result of factoring isn't a family, it's a {\it tree}. The leaves are
+literals, and the branch nodes are sums or products. We also need two constants:
+0,~the empty family; and 1,~the unit family, which contains nothing but the empty
+cube. Without a place for~1 we couldn't write an answer like
+$(1+a)(b+c)(d+e)$. As a matter of fact I left it out at first, and was caught by
+the test that multiplies everything out again.
+@<Data structures@>=
 type form struct {
-	lit  int // 0 이상이면 리터럴, $-1$이면 가지, $-2$면 상수 1
+	lit  int // a literal if 0 or more, a branch node if $-1$, the constant 1 if $-2$
 	prod bool
 	kids []*form
 }
 
-@ 나무를 지을 때 잔가지를 정리해 둔다. 합에서는 0인 가지를 버리고,
-곱에서는 0이 하나라도 있으면 통째로 0이며 1인 가지는 버린다. 가지가
-하나만 남으면 마디를 두지 않는다. 나무를 작게 유지해야 찍었을 때
-읽을 만한 식이 된다.
-@<함수들@>=
+@ We prune the twigs while the tree is growing. In a sum, branches that are~0 are
+thrown away. In a product, a single~0 makes the whole thing~0, and branches that
+are~1 are thrown away. And if only one branch is left, there's no need for a
+node. We have to keep the tree small if we want to see a readable formula when
+it's printed. (The constant~0 is represented by |nil|.)
+@<Functions@>=
 func lit(v int) *form { return &form{lit: v} }
 
 func one() *form { return &form{lit: -2} }
@@ -191,11 +200,11 @@ func sum(ks ...*form) *form {
 			out = append(out, k)
 		}
 	}
-	@<가지가 하나뿐이거나 없으면 마디를 두지 않는다@>@;
+	@<Don't make a node if there's at most one branch@>@;
 	return &form{lit: -1, kids: out}
 }
 
-@ @<가지가 하나뿐이거나 없으면 마디를 두지 않는다@>=
+@ @<Don't make a node if there's at most one branch@>=
 switch len(out) {
 case 0:
 	return nil
@@ -203,7 +212,7 @@ case 1:
 	return out[0]
 }
 
-@ @<함수들@>=
+@ @<Functions@>=
 func prod(ks ...*form) *form {
 	var out []*form
 	for _, k := range ks {
@@ -223,8 +232,9 @@ func prod(ks ...*form) *form {
 	return &form{lit: -1, prod: true, kids: out}
 }
 
-@ 찍을 때 괄호는 곱 안에 든 합에만 친다. 그 밖에는 필요 없다.
-@<함수들@>=
+@ When we print a formula, parentheses are needed only around a sum inside of a
+product.
+@<Functions@>=
 func (f *form) String() string {
 	switch {
 	case f == nil:
@@ -252,12 +262,13 @@ func (f *form) String() string {
 	return strings.Join(parts, "+")
 }
 
-@ 문학적 프로그램은 제가 옳다는 증거를 스스로 지녀야 한다. 여기서는
-그 증거를 얻기가 쉽다. {\it 인수분해한 식을 도로 펼쳐서 원래 족과
-같은지 보면 된다.\/} 합은 합집합이고 곱은 결합 $\sqcup$이므로, 나무를
-훑으며 두 연산으로 되짚어 올라간 다음 |Equal|로 견준다. 그 판정은
-마디 첨자 둘을 견주는 일이라 거저다.
-@<함수들@>=
+@ A literate program ought to carry the evidence of its own correctness. In this
+case the evidence is easy to get: {\it We multiply the factored form out again,
+and see if it's the same as the original family}. A sum is a union, and a product
+is a join~$\sqcup$. So we walk through the tree, applying those two operations on
+the way back up; then |Equal| makes the comparison. And that costs nothing,
+because it only compares two node indices.
+@<Functions@>=
 func (f *form) eval(z *bdd.ZDD) bdd.Func {
 	switch {
 	case f == nil:
@@ -278,9 +289,9 @@ func (f *form) eval(z *bdd.ZDD) bdd.Func {
 	return r
 }
 
-@ 잎의 수가 곧 인수분해한 식의 리터럴 수다. 이것이 줄어들라고 하는
-일이다.
-@<함수들@>=
+@ The number of literals in a factored form is the number of leaves, not counting
+the constants. To make it smaller is what this is all about.
+@<Functions@>=
 func (f *form) lits() int {
 	switch {
 	case f == nil || f.lit == -2:
@@ -295,16 +306,17 @@ func (f *form) lits() int {
 	return n
 }
 
-@* 나눗셈이 하는 일.
-큐브 족을 다루는 데 몫이 얼마나 요긴한지 보자. 원소 하나짜리 족
-$\{\{v\}\}$로 나눈 몫 $f/\{v\}$는 ``$v$가 든 큐브들에서 $v$를 뺀 것''이다.
-그러니 $f/\{v\}$의 항 수가 곧 $v$를 품은 큐브의 수다. 그 수가 $f$의 항
-수와 같다면 $v$는 {\it 모든\/} 큐브에 들어 있다는 뜻이다.
+@* What division does.
+Let's see how useful quotients are when we deal with families of cubes. Suppose
+we divide by $\{\{v\}\}$, the family of a single element. The quotient, which
+we'll call $f/v$, consists of ``the cubes that contain~$v$, with $v$ removed.''
+So the number of terms in $f/v$ is the number of cubes that contain~$v$. If that's
+the same as the number of terms in~$f$, then $v$ is in {\it all\/} of the cubes.
 
-모든 큐브에 드는 리터럴을 다 모은 것을 {\it 공통 큐브\/}라 한다. 공통
-큐브가 비어 있지 않으면 그것을 통째로 밖으로 빼낼 수 있다.
-@^공통 큐브@>
-@<함수들@>=
+The literals that belong to all of the cubes make up the {\it common cube}. If
+it's not empty, we can take all of it outside.
+@^common cube@>
+@<Functions@>=
 func commonCube(z *bdd.ZDD, f bdd.Func) bdd.Func {
 	c, n := z.Unit(), cubes(z, f)
 	if n == 0 {
@@ -318,18 +330,19 @@ func commonCube(z *bdd.ZDD, f bdd.Func) bdd.Func {
 	return c
 }
 
-@ 공통 큐브로 나누어 버리면 남는 것은 {\it 큐브 자유\/}(cube-free)한
-족이다. 어떤 리터럴도 모든 큐브에 들어 있지 않다는 뜻이고, 대수적
-인수분해는 이 성질을 발판으로 삼는다. 공통 큐브가 비었으면 단위 족으로
-나누는 셈이라 아무 일도 일어나지 않는다.
-@<함수들@>=
+@ After we've divided by the common cube, we're left with a family that is {\it
+cube-free}. That means that no literal is in all of its cubes, and it's the
+property on which algebraic factoring is founded. If the common cube is empty,
+we're dividing by the unit family, so nothing happens.
+@<Functions@>=
 func cubeFree(z *bdd.ZDD, f bdd.Func) bdd.Func {
 	return z.Quotient(f, commonCube(z, f))
 }
 
-@ 더 나눌 수 없는 족은 곱의 합 그대로 적는다. 항은 짧은 것부터, 같은
-길이면 사전 차례로 늘어놓는다. 그래야 찍힌 식이 눈에 익는다.
-@<함수들@>=
+@ A family that can't be divided any further is written as a plain sum of
+products. Short terms come first, and terms of the same length are in
+alphabetic order, because that's what we're used to seeing.
+@<Functions@>=
 func flat(z *bdd.ZDD, f bdd.Func) *form {
 	var terms []*form
 	for c := range z.Subsets(f) {
@@ -349,19 +362,22 @@ func flat(z *bdd.ZDD, f bdd.Func) *form {
 	return sum(terms...)
 }
 
-@* 나눌 것 고르기.
-인수분해의 알맹이는 ``무엇으로 나눌까''다. Brayton과 McMullen이 1982년에
-답을 내놓았다. $f$를 어떤 큐브로 나눈 뒤 큐브 자유하게 만든 것을
-$f$의 {\it 커널\/}이라 하는데, 두 식에 공통 인수가 있다면 그 인수는
-반드시 두 식의 커널들과 관계가 있다. 그러니 커널을 하나 찾아 나누면 된다.
+@* Choosing a divisor.
+The heart of factoring is the question ``What should we divide by?'' Brayton and
+McMullen gave the answer in 1982. If we divide $f$ by some cube and the quotient
+is cube-free, that quotient is called a {\it kernel\/} of~$f$. Now if two formulas
+have a common divisor with more than one term, we can always find such a divisor
+by looking at the kernels of one and the kernels of the other. So the kernels are
+the things to look for, and we'll divide by one of them.
 @^Brayton, Robert King@>
 @^McMullen, Curtis Tracy@>
-@^커널@>
+@^kernels@>
 
-가장 싸게 얻는 것이 준위 0 커널이다. 큐브 자유하게 만든 다음, 두 개
-이상의 큐브에 나오는 리터럴이 있으면 그것으로 나누고 다시 큐브 자유하게
-만들기를 되풀이한다. 나눌 때마다 족이 작아지므로 반드시 멈춘다.
-@<나눌 것 |d|를 고른다@>=
+The cheapest one to get is a kernel of level~0. First we make the family
+cube-free. Then, as long as there's a literal that appears in two or more cubes,
+we divide by it and make the result cube-free again. This has to stop, because the
+family gets smaller with every division.
+@<Choose a divisor |d|@>=
 d := cubeFree(z, f)
 for {
 	pick := -1
@@ -377,28 +393,29 @@ for {
 	d = cubeFree(z, z.Quotient(d, z.Elt(pick)))
 }
 
-@* 인수분해.
-Brayton의 일반 인수분해를 그대로 옮긴다. 나눌 것을 고르고, 나누고,
-몫과 나누는 것과 나머지를 각각 다시 인수분해해서 이어 붙인다. 중간에
-몫이 한 항뿐이거나 나누는 것이 큐브 자유하지 않으면, 그때는 리터럴
-하나를 밖으로 빼내는 쪽으로 방향을 튼다.
-@<함수들@>=
+@* Factoring.
+What follows is a transcription of Brayton's generic factoring algorithm. We
+choose a divisor and divide; then the quotient, the divisor, and the remainder are
+factored in the same way, and the results are put together. But if the quotient
+turns out to have only one term, or if the divisor isn't cube-free, we change our
+course and take a single literal outside instead.
+@<Functions@>=
 func factor(z *bdd.ZDD, f bdd.Func) *form {
 	if cubes(z, f) <= 1 {
 		return flat(z, f)
 	}
-	@<나눌 것 |d|를 고른다@>@;
+	@<Choose a divisor |d|@>@;
 	if cubes(z, d) <= 1 {
 		return flat(z, f)
 	}
-	@<나누어 보고 식을 짓는다@>@;
+	@<Divide, and construct the form@>@;
 }
 
-@ 몫이 한 항뿐이면 그 항의 리터럴 하나를 빼내는 편이 낫다. 그렇지
-않으면 몫을 큐브 자유하게 만들어 그것으로 다시 나눈다. 이번에는 몫과
-나누는 것의 자리가 바뀌었으므로, 나누는 쪽이 큐브 자유하면 세 조각을
-그대로 이어 붙이면 된다.
-@<나누어 보고 식을 짓는다@>=
+@ If the quotient has only one term, we're better off taking out one of its
+literals. Otherwise we make the quotient cube-free and divide again, this time
+by the quotient. Now the quotient and the divisor have changed places; if the new
+|d| is cube-free, we simply put the three pieces together.
+@<Divide, and construct the form@>=
 q := z.Quotient(f, d)
 if cubes(z, q) == 1 {
 	return literalFactor(z, f, q)
@@ -410,10 +427,10 @@ if commonCube(z, d).Equal(z.Unit()) {
 }
 return literalFactor(z, f, commonCube(z, d))
 
-@ 리터럴 하나를 빼내는 쪽은 이렇다. 주어진 큐브에 든 리터럴 가운데
-가장 많은 큐브에 나오는 것을 골라 밖으로 빼내고, 몫과 나머지를 각각
-다시 인수분해한다.
-@<함수들@>=
+@ Here's how to take out a single literal. Among the literals of a given cube, we
+choose one that occurs in the greatest number of terms, and take it outside. Then
+the quotient and the remainder are factored.
+@<Functions@>=
 func literalFactor(z *bdd.ZDD, f, c bdd.Func) *form {
 	best, bn := -1, -1
 	for _, v := range z.Support(c) {
@@ -428,12 +445,13 @@ func literalFactor(z *bdd.ZDD, f, c bdd.Func) *form {
 	return sum(prod(lit(best), factor(z, q)), factor(z, r))
 }
 
-@* 돌려 보기.
-보기 아홉 개를 늘어놓는다. 마지막 둘은 눈여겨볼 만하다. 완전 그래프의
-간선을 죄다 적은 식은 인수분해해도 별로 줄지 않고, 반대로
-$(a+b+c)(e+f+g)$를 펼친 식은 원래대로 고스란히 접힌다.
-@<보기들을 인수분해한다@>=
-fmt.Println("== 인수분해 ==")
+@* Trying it out.
+I've lined up nine examples. The last two are worth a look. One of them lists all
+of the edges of a complete graph, and factoring doesn't make it a great deal
+shorter. The other is $(a+b+c)(e+f+g)$ multiplied out, and it folds up perfectly
+into its original form.
+@<Factor the examples@>=
+fmt.Println("== factoring ==")
 tests := []string{
 	"ae+af+ag+bce+bcf+bcg+bd", "ab+ac+ad", "abc+abd+aef+aeg",
 	"ab+a'b'", "ac+ad+bc+bd+e", "abc+abd+abe+acd+ace+ade",
@@ -445,21 +463,22 @@ if *e != "" {
 	tests = []string{*e}
 }
 for _, s := range tests {
-	@<식 |s| 하나를 인수분해해 찍는다@>@;
+	@<Factor the formula |s| and print the result@>@;
 }
 
-@ 우주는 소문자 스물여섯 자에 리터럴 둘씩, 쉰두 자리면 넉넉하다.
-@<식 |s| 하나를 인수분해해 찍는다@>=
+@ There are twenty-six lowercase letters with two literals each, so a universe of
+fifty-two elements is big enough.
+@<Factor the formula |s| and print the result@>=
 z := bdd.NewZDD(52)
 f := parse(z, s)
 g := factor(z, f)
-fmt.Printf("%-30s -> %-27s  리터럴 %2d -> %2d  되펼침 %v\n",
+fmt.Printf("%-30s -> %-27s  literals %2d -> %2d  check: %v\n",
 	s, g.String(), rawLits(z, f), g.lits(), g.eval(z).Equal(f))
 
-@ 마지막으로 펼쳤다 도로 접어 본다. $(a+b+\cdots)(m+n+\cdots)$을
-곱해 놓으면 항이 $k^2$개, 리터럴이 $2k^2$개가 되는데, 인수분해하면
-리터럴 $2k$개로 돌아와야 한다.
-@<함수들@>=
+@ Finally we multiply something out and fold it up again. The product
+$(a+b+\cdots)(m+n+\cdots)$ with $k$ letters in each factor has $k^2$ terms, hence
+$2k^2$ literals; after factoring we should be back to $2k$ literals.
+@<Functions@>=
 func spread(k int) string {
 	var terms []string
 	for i := 0; i < k; i++ {
@@ -470,13 +489,13 @@ func spread(k int) string {
 	return strings.Join(terms, "+")
 }
 
-@ @<펼쳤다 도로 접는다@>=
-fmt.Println("== 펼쳤다 도로 접기 ==")
+@ @<Multiply something out and fold it up again@>=
+fmt.Println("== multiplying out and folding up ==")
 z := bdd.NewZDD(52)
 f := parse(z, spread(*k))
 g := factor(z, f)
-fmt.Printf("k=%d: 항 %d개, 리터럴 %d개  ->  리터럴 %d개, 되펼침 %v\n",
+fmt.Printf("k=%d: %d terms, %d literals  ->  %d literals, check: %v\n",
 	*k, cubes(z, f), rawLits(z, f), g.lits(), g.eval(z).Equal(f))
 fmt.Println(g.String())
 
-@* 색인.
+@* Index.
