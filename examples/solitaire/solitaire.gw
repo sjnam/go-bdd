@@ -1,20 +1,20 @@
-\input kotexgweb
 \input luamplib.sty
 
-\def\title{상징적 도달 가능성}
+\def\title{SYMBOLIC REACHABILITY}
 
 @s Func int
 @s Int int
 
-@* 들어가며.
-페그 솔리테어는 십자 모양 판에 파인 서른세 구멍과 말 서른두 개로 하는
-혼자 놀이다. 말 하나가 이웃한 말을 뛰어넘어 그 너머 빈 구멍에 앉으면
-넘긴 말은 판에서 빠진다. 가운데만 비워 놓고 시작해서 가운데 한 알만
-남기고 끝내는 것이 이 놀이의 고전적인 목표다. 1697년 궁정 초상화에
-이미 이 판이 그려져 있고, 라이프니츠는 1710년에 이 놀이를 두고 짧은
-글을 하나 남겼다.
-@^라이프니츠, 고트프리트 빌헬름@>
-@^페그 솔리테어@>
+@* Introduction.
+Peg solitaire is a game for one player, with thirty-two pegs on a cross-shaped
+board that has thirty-three holes. A peg can jump over an adjacent one and land
+in the empty hole just beyond, whereupon the peg that was jumped over leaves
+the board. The classical goal is to start with only the center empty, and to
+finish with a single peg in the center. The board appears already in a
+portrait from the French court of 1697, and Leibniz wrote a short piece about
+the game in 1710.
+@^Leibniz, Gottfried Wilhelm@>
+@^peg solitaire@>
 
 $$\mplibcode
 beginfig(1);
@@ -38,54 +38,61 @@ drawarrow p[22]{up} .. {down}p[24]
 endfig;
 \endmplibcode$$
 
-\noindent 가운데 한 칸만 비워 놓고 시작한다. 화살표는 그 자리에서 둘 수
-있는 네 수 가운데 하나다. 뛰어넘긴 말은 판에서 빠지므로 한 수마다 말이
-하나씩 줄고, 서른두 수를 다 두면 한 알만 남는다.
+\noindent We start with nothing empty but the center. The arrow shows one of
+the four possible first moves. Every move takes one peg off the board; so if
+we manage to make thirty-one moves, a single peg is left.
 
-@ 이 프로그램이 하는 일은 한 판을 푸는 것이 아니다. {\it 닿을 수 있는
-자리를 모두 세는 것\/}이다. 가운데만 빈 그 자리에서 출발해 규칙대로만
-움직여 이를 수 있는 판의 모양이 몇 가지나 되는지 묻는다. 답은 1억
-8763만 6299가지다.
+@ But the purpose of this program isn't to solve the puzzle. It's to {\it count
+all of the positions that can be reached}. If we start with only the center
+empty, and follow the rules, how many different positions can arise? The
+answer is 187,636,299.
 
-하나씩 훑어 세도 되기는 한다. 되짚기로 한나절쯤 돌리면 나온다. 여기서는
-자리를 하나도 그리지 않고 센다. {\it 집합을 통째로 옮기는\/} 것이다.
-말이 있는 칸을 1, 빈 칸을 0으로 적으면 판 하나가 33비트짜리 불 벡터가
-되고, 그러면 판의 {\it 집합\/}은 33변수 불 함수 하나가 된다. 함수 하나를
-BDD 하나로 적을 수 있으니, 자리 2900만 개를 노드 100만 개에 담아 놓고
-한꺼번에 밀고 나갈 수 있다.
-@^상징적 도달 가능성@>
+We could, of course, visit those positions one at a time, if we had a table big
+enough to remember the ones that we've already seen. Here we're going to count
+them without looking at any single position. The trick is to move {\it whole
+sets}. If we write~1 for a hole with a peg and~0 for an empty hole, a position
+becomes a Boolean vector of 33~bits; hence a {\it set\/} of positions becomes
+one Boolean function of 33~variables. And one function is one BDD. So we can
+pack 29~million positions into about a million nodes, and push all of them
+forward at once.
+@^symbolic reachability@>
 
-@ 밀고 나가는 방법은 이렇다. 한 걸음을 {\it 관계\/}로 적는다. 지금의
-판을 $x=(x_0,\ldots,x_{n-1})$, 한 수 둔 뒤의 판을 $x'$이라 하고,
-``$x$에서 한 수로 $x'$에 갈 수 있다''를 $2n$변수 불 함수 $T(x,x')$로
-적는 것이다. 그러면 자리의 집합 $R$이 한 걸음 뒤에 이르는 집합은
-$$R'(x')=(\exists x)\,\bigl[R(x)\land T(x,x')\bigr]$$
-이고, 여기서 $x'$을 도로 $x$라 부르면 다음 층이 된다. 이 두 줄이
-프로그램의 전부다.
+@ Here's how we push. A single step is expressed as a {\it relation}. Let
+$x=(x_0,\ldots,x_{n-1})$ be the present position, and let $x'$ be the position
+after one move; the Boolean function $T(x,x')$ of $2n$ variables says that
+``we can get from~$x$ to~$x'$ in one move.'' Then if $R$ is any set of
+positions, the set we reach one step later is
+$$R'(x')=(\exists x)\,\bigl[R(x)\land T(x,x')\bigr].$$
+Now we rename $x'$ to~$x$, and that's the next layer. These two steps,
+repeated, are all that the program does.
 
-1990년에 Burch, Clarke, McMillan, Dill, Hwang이 ``상징적 모형 검사:
-$10^{20}$개의 상태와 그 너머''라는 제목으로 이 방법을 내놓았다. 상태를
-하나도 만들지 않고 상태 공간을 훑는다는 발상이 검증이라는 분야를 통째로
-바꾸어 놓았고, BDD가 세상에 쓸모를 증명한 것도 그때다.
+The method was introduced in 1990 by Burch, Clarke, McMillan, Dill, and Hwang,
+in a paper called ``Symbolic model checking: $10^{20}$ states and beyond.''
+Their idea of exploring a state space without constructing any of its states
+changed the whole field of verification, and it was one of the things that
+showed the world what BDDs are good for.
 @^McMillan, Kenneth Lauchlin@>
 @^Burch, Jerry Ross@>
 @^Clarke, Edmund Melson@>
-@^상징적 모형 검사@>
+@^Dill, David Lansing@>
+@^symbolic model checking@>
 
-@ 우리 패키지에는 마침 저 두 줄에 딱 맞는 문이 나 있다. 삼항 연산
-|AndExists|가 McMillan이 {\it 관계곱\/}(relational product)이라 부른
-그것으로, $R\land T$를 먼저 만들고 나서 한정하는 대신 두 일을 한
-재귀에서 해치운다. 중간에 생길 $R\land T$가 양쪽 어느 것보다도 클 수
-있으니 이것이 요긴하다. 이름을 되돌리는 일은 합성 |Compose|가 맡는다.
+@ Our package happens to have doors that fit those two steps exactly. The
+ternary operation |AndExists| is what McMillan called the {\it relational
+product}. Instead of forming $R\land T$ first and quantifying it afterwards, it
+does both jobs in a single recursion; and that's important, because the
+intermediate result $R\land T$ could be bigger than either of its parts. The
+renaming is taken care of by the composition routine, |Compose|.
 
-부르는 법은 이렇다.
+Here's how to run the program:
 $$\vbox{\halign{\.{#}\hfil\cr
 go run .\cr
 go run . -b plus\cr
 go run . -b english -show 5\cr}}$$
-큰 판은 내 노트북에서 4분쯤 걸린다. 층마다 결과를 바로 찍으므로 어디까지
-갔는지는 보면서 기다릴 수 있다. \.{-b plus}는 작은 판이라 눈 깜짝할
-사이에 끝난다.
+The big board takes about four minutes on my laptop. The results for each layer
+are printed as soon as they're known, so at least we can see how far it has
+gotten while we wait. The small board, \.{-b} \.{plus}, is done in the twinkling
+of an eye.
 @c
 package main
 
@@ -98,29 +105,30 @@ import (
 	"github.com/sjnam/bdd"
 )
 
-@<자료 구조@>
+@<Data structures@>
 
 func main() {
-	@<명령줄을 읽는다@>@;
-	@<판에 번호를 매긴다@>@;
-	@<둘 수 있는 수를 모은다@>@;
-	@<변수 두 벌을 잡는다@>@;
-	@<전이 관계를 엮는다@>@;
-	@<층층이 훑는다@>@;
-	@<끝자리를 그린다@>@;
+	@<Read the command line@>@;
+	@<Number the holes of the board@>@;
+	@<Collect the possible moves@>@;
+	@<Set up two copies of the variables@>@;
+	@<Build the transition relation@>@;
+	@<Explore layer by layer@>@;
+	@<Draw the final positions@>@;
 }
 
-@* 판과 수.
-판은 직사각 격자에서 몇 칸을 도려낸 모양이다. 어느 칸이 살아 있는지를
-술어 하나로 적으면 판이 정해진다. 여기 둘을 둔다. 서른세 칸짜리 십자판이
-표준이고, 스물한 칸짜리 작은 십자판은 같은 프로그램을 순식간에 돌려
-보고 싶을 때 쓴다. 작은 판은 가운데서 시작하면 말 넷이 남고 더는
-움직일 수 없다---못 푸는 판이라는 것도 이 프로그램이 알려 준다.
-@<자료 구조@>=
+@* Boards and moves.
+A board is a rectangular grid from which some cells have been cut away. It's
+specified by a predicate that tells which cells are alive. I've put two of them
+here. The standard one is the cross with thirty-three holes; the smaller cross,
+with twenty-one, is for times when we want to see the same program finish in an
+instant. If we start in the center of the small one, we're stuck with four pegs
+at best. So this program also tells us when a board can't be solved.
+@<Data structures@>=
 type board struct {
-	rows, cols int                 // 격자의 크기
-	cr, cc     int                 // 비워 놓고 시작할 칸
-	ok         func(r, c int) bool // 살아 있는 칸인가
+	rows, cols int                 // the size of the grid
+	cr, cc     int                 // the hole that's empty at the beginning
+	ok         func(r, c int) bool // is this cell alive?
 }
 
 var boards = map[string]board{
@@ -130,22 +138,23 @@ var boards = map[string]board{
 		func(r, c int) bool { return (r >= 1 && r <= 3) || (c >= 1 && c <= 3) }},
 }
 
-@ @<명령줄을 읽는다@>=
-name := flag.String("b", "english", "판: english 또는 plus")
-show := flag.Int("show", 5, "마지막 층의 자리를 이만큼 그린다")
+@ @<Read the command line@>=
+name := flag.String("b", "english", "board: english or plus")
+show := flag.Int("show", 5, "draw this many positions of the last layer")
 flag.Parse()
 bd, found := boards[*name]
 if !found {
-	fmt.Println("모르는 판:", *name)
+	fmt.Println("unknown board:", *name)
 	return
 }
 
-@ 칸에는 행 우선으로 번호를 매긴다. 이 차례가 그대로 BDD의 변수 차례가
-되므로 아무렇게나 매길 일이 아니다. 한 수는 한 줄 위의 세 칸을 건드리니
-행을 따라 번호를 매기면 서로 얽히는 변수들이 가까이 모인다. 대각선을
-따라 매겨 보기도 하고 가운데서 바깥으로 매겨 보기도 했는데, 행 우선이
-가장 좋았다---가운데서 바깥으로 매기면 노드가 두 배 넘게 불어난다.
-@<판에 번호를 매긴다@>=
+@ The holes are numbered row by row. We can't do this arbitrarily, because
+these numbers determine the order of the variables in the BDD. A move touches
+three consecutive cells of a line; so if we number them along the rows, the
+variables that interact will be close together. I also tried numbering them
+along the diagonals, and from the center outwards, but row by row was best.
+(If we go from the center outwards, the number of nodes more than doubles.)
+@<Number the holes of the board@>=
 id := make([][]int, bd.rows)
 n := 0
 for r := range id {
@@ -165,10 +174,10 @@ at := func(r, c int) int {
 	return id[r][c]
 }
 
-@ 한 수는 칸 세 개로 적힌다. 뛰는 말이 있던 칸 $a$, 넘기는 말이 있던
-칸 $b$, 그리고 비어 있다가 말을 받는 칸 $e$다. 네 방향으로 훑으면
-십자판에서는 일흔여섯 가지가 나온다.
-@<둘 수 있는 수를 모은다@>=
+@ A move is represented by three holes: $a$, where the jumping peg was; $b$,
+where the victim was; and $e$, which was empty and receives the jumper. If we
+look in all four directions, we find seventy-six moves on the standard board.
+@<Collect the possible moves@>=
 var moves [][3]int
 for r := 0; r < bd.rows; r++ {
 	for c := 0; c < bd.cols; c++ {
@@ -180,21 +189,23 @@ for r := 0; r < bd.rows; r++ {
 		}
 	}
 }
-fmt.Printf("%s 판: 칸 %d개, 둘 수 있는 수 %d가지\n", *name, n, len(moves))
+fmt.Printf("%s board: %d holes, %d possible moves\n", *name, n, len(moves))
 
-@* 두 벌의 변수.
-관계를 적으려면 변수가 두 벌 있어야 한다. 지금의 판을 말하는 $x_i$와
-한 수 뒤의 판을 말하는 $x'_i$다. 그 둘을 어떻게 늘어놓느냐가 BDD의
-크기를 좌우한다.
+@* Two copies of the variables.
+We need two sets of variables in order to express a relation: $x_i$ speaks of
+the present position, and $x'_i$ speaks of the position after a move. The size
+of the BDD depends heavily on how we arrange them.
 
-$x$를 다 늘어놓고 그다음에 $x'$을 늘어놓으면 안 된다. 관계는 대부분의
-칸에서 $x_i=x'_i$라고 말하는데, 두 변수가 멀리 떨어져 있으면 그 등식
-하나를 기억하는 데 위에서 아래까지 길이 뻗어야 하고, 등식이 $n$개면
-너비가 $2^n$이 된다. 짝끼리 붙여 놓으면 등식은 그 자리에서 판정되고
-끝난다. 그래서 이름을 $2i$와 $2i+1$로 준다. 이 패키지는 처음에 이름이
-곧 준위이므로 그것으로 교대 배치가 된다.
-@^변수 차례@>
-@<변수 두 벌을 잡는다@>=
+It would be a mistake to list all of~$x$ first and then all of~$x'$. For most
+of the holes the relation says that $x_i=x'_i$. If two such variables are far
+apart, the BDD has to remember one of them all the way until it meets the
+other; and with $n$ equalities the width becomes~$2^n$. But if partners are
+next to each other, every equality is decided on the spot and forgotten.
+Therefore we give them the names $2i$ and $2i+1$. In this package a variable's
+name is also its level at the beginning, so nothing else is needed to interleave
+them.
+@^variable order@>
+@<Set up two copies of the variables@>=
 b := bdd.New()
 x := make([]bdd.Func, n)
 y := make([]bdd.Func, n)
@@ -206,24 +217,24 @@ for i := range same {
 	same[i] = b.Not(b.Xor(x[i], y[i]))
 }
 
-@* 전이 관계.
-수 하나가 말하는 것은 두 가지다. 둘 수 있으려면 $a$와 $b$에 말이 있고
-$e$가 비어 있어야 하고, 두고 나면 $a$와 $b$가 비고 $e$에 말이 앉는다.
-그런데 그것만 적어서는 안 된다. {\it 나머지 칸은 그대로\/}라는 말을
-빠뜨리면, 관계는 손대지 않은 칸을 마음대로 바꿔도 좋다고 말하는 셈이
-된다. 인공지능에서 프레임 문제라 부르는 그것인데, 여기서는 등식
-$n-3$개를 곱해 두는 것으로 끝난다.
-@^프레임 문제@>
-@<전이 관계를 엮는다@>=
+@* The transition relation.
+A move says two things. Before it, there must be pegs in $a$ and~$b$, while $e$
+is empty; after it, $a$ and $b$ are empty, and there's a peg in~$e$. But it's not
+enough to write that down. If we forget to add that {\it all other holes remain
+as they were}, our relation would allow the untouched holes to change however
+they like! In artificial intelligence this is known as the frame problem. Here
+we dispose of it by throwing in $n-3$ equalities.
+@^frame problem@>
+@<Build the transition relation@>=
 t0 := time.Now()
 t := b.Zero()
 for _, m := range moves {
-	@<한 수의 관계 |u|를 짓는다@>@;
+	@<Build |u|, the relation for a single move@>@;
 	t = b.Or(t, u)
 }
-fmt.Printf("전이 관계: 노드 %d개, %v\n", b.Size(t), time.Since(t0).Round(time.Millisecond))
+fmt.Printf("transition relation: %d nodes, %v\n", b.Size(t), time.Since(t0).Round(time.Millisecond))
 
-@ @<한 수의 관계 |u|를 짓는다@>=
+@ @<Build |u|, the relation for a single move@>=
 u := b.And(b.And3(x[m[0]], x[m[1]], b.Not(x[m[2]])),
 	b.And3(b.Not(y[m[0]]), b.Not(y[m[1]]), y[m[2]]))
 for i := 0; i < n; i++ {
@@ -232,16 +243,17 @@ for i := 0; i < n; i++ {
 	}
 }
 
-@ 일흔여섯 가지를 다 엮어도 노드가 1405개밖에 안 된다. 관계가 이렇게
-작다는 것이 이 방법의 밑천이다. 수의 가짓수만큼 경우를 나누는 대신,
-그 모두를 한 함수에 담아 놓고 집합에 한 번 적용한다.
+@ After all seventy-six moves have been combined, the relation has only 1405
+nodes. That's the capital on which this method lives. Instead of considering as
+many cases as there are moves, we put all of the moves into a single function,
+and apply it to a set just once.
 
-@* 상을 구한다.
-한정할 변수들은 논리곱 하나로 적어 넘긴다. 이 패키지의 한정사는 둘째
-인자를 ``양의 리터럴들의 논리곱''으로 받는다. 이름을 되돌리는 일은
-사전 하나로 적는다. 두 벌이 붙어 있으니 $x'_i$ 자리에 $x_i$를 넣으면
-된다.
-@<층층이 훑는다@>=
+@* Computing the image.
+The variables to be quantified are handed over as a single conjunction, because
+the quantifiers of this package expect their second argument to be ``an AND of
+positive literals.'' And the renaming is described by a map. Since the two
+copies are interleaved, we simply plug $x_i$ into the place of~$x'_i$.
+@<Explore layer by layer@>=
 cube := b.One()
 back := map[int]bdd.Func{}
 for i := 0; i < n; i++ {
@@ -249,9 +261,9 @@ for i := 0; i < n; i++ {
 	back[2*i+1] = x[i]
 }
 
-@ 출발 자리는 가운데 한 칸만 비어 있는 판이다. 자리 {\it 하나\/}도
-집합이니 함수로 적힌다.
-@<층층이 훑는다@>=
+@ In the starting position only one hole is empty. Even a {\it single\/}
+position is a set, so we write it as a function.
+@<Explore layer by layer@>=
 f := b.One()
 for i := 0; i < n; i++ {
 	if i == at(bd.cr, bd.cc) {
@@ -261,11 +273,12 @@ for i := 0; i < n; i++ {
 	}
 }
 
-@ 한 수를 둘 때마다 말이 정확히 하나씩 줄어든다. 그러니 $k$번째 층은
-말이 $n-1-k$개인 자리들이고, 층끼리 겹칠 수가 없다. 이미 본 자리를
-빼는 일도, 더 볼 것이 있는지 따로 살피는 일도 필요 없다. 층이 비면
-끝이고, 층별 개수를 그냥 더하면 그것이 전체다.
-@<층층이 훑는다@>=
+@ Every move removes exactly one peg. Hence layer~$k$ consists of positions
+with $n-1-k$ pegs, and no two layers can overlap. So we needn't subtract the
+positions that we've seen before, nor do we need any special test to decide
+whether there's more to explore: We're done when a layer is empty. And the
+total is obtained by simply adding up the sizes of the layers.
+@<Explore layer by layer@>=
 t0 = time.Now()
 total, last := new(big.Int), f
 for k := 0; ; k++ {
@@ -274,43 +287,46 @@ for k := 0; ; k++ {
 		break
 	}
 	total.Add(total, c)
-	fmt.Printf("%2d수  말 %2d개  자리 %14s  노드 %8d\n", k, n-1-k, c, b.Size(f))
+	fmt.Printf("move %2d: %2d pegs, %14s positions, %8d nodes\n", k, n-1-k, c, b.Size(f))
 	last = f
 	f = b.Compose(b.AndExists(f, t, cube), back)
 }
-fmt.Printf("닿을 수 있는 자리 %s가지, %v\n", total, time.Since(t0).Round(time.Millisecond))
+fmt.Printf("%s reachable positions, %v\n", total, time.Since(t0).Round(time.Millisecond))
 
-@ 세는 대목에 손질이 하나 붙어 있다. 이 패키지의 |Count|는 그때까지
-만들어진 변수 {\it 전부\/}를 셈에 넣는다. 우리 함수는 $x$에만 기대고
-$x'$에는 기대지 않으므로, 기대지 않는 변수 $n$개가 자유로이 0과 1을
-오가며 답을 $2^n$배로 부풀린다. 그래서 $n$비트 오른쪽으로 밀어 준다.
+@ One detail of the counting needs an explanation. The |Count| routine of this
+package takes account of {\it all\/} variables that have been created so far.
+But our functions depend only on~$x$, not on~$x'$; so there are $n$ irrelevant
+variables, which are free to be 0 or~1, and they inflate the answer by a factor
+of~$2^n$. That's why we shift it right by $n$~bits.
 
-@* 끝자리.
-십자판에서 마지막 층에 남는 자리는 다섯 가지다. 가운데 하나와, 십자의
-네 끝. 가운데 비우고 시작해 가운데 하나로 끝내는 그 고전적인 마무리가
-저기 들어 있고, 그것 말고는 십자의 팔 끝에서만 끝날 수 있다는 것도
-함께 나온다.
-@<끝자리를 그린다@>=
+@* The final positions.
+On the standard board there are five positions in the last layer. One of them has
+its peg in the center, and the others have it at the ends of the four arms. So
+the classical finish is there; and we also learn that if we start from the
+center and get down to one peg, that peg must be either in the center or in the
+middle of an outer edge.
+@<Draw the final positions@>=
 end := last
 for i := 0; i < n; i++ {
 	end = b.And(end, b.Not(y[i]))
 }
 
-@ 프라임 변수를 0으로 못박고 나서 늘어놓는 까닭도 |Count|의 사정과
-같다. 훑개 |All|은 살아 있는 변수를 모두 지나가므로, 못박아 두지
-않으면 자리 하나마다 $2^n$가지를 늘어놓는다.
-@<끝자리를 그린다@>=
+@ We set the primed variables to zero before enumerating, for the same reason
+that we had to adjust |Count|. The iterator |All| runs through every variable
+that's alive; if we didn't pin the primed ones down, it would list each position
+$2^n$ times.
+@<Draw the final positions@>=
 seen := 0
 for sol := range b.All(end) {
 	if seen++; seen > *show {
 		break
 	}
-	@<자리 하나를 그린다@>@;
+	@<Draw one position@>@;
 }
 
-@ 배정은 변수 이름으로 첨자를 매긴 배열이니, 칸 $(r,c)$의 말을 보려면
-그 칸 번호의 두 배를 보면 된다.
-@<자리 하나를 그린다@>=
+@ An assignment is an array indexed by the names of the variables; so to see
+if there's a peg in cell $(r,c)$, we look at twice the number of that cell.
+@<Draw one position@>=
 for r := 0; r < bd.rows; r++ {
 	for c := 0; c < bd.cols; c++ {
 		switch {
@@ -326,4 +342,4 @@ for r := 0; r < bd.rows; r++ {
 }
 fmt.Println()
 
-@* 색인.
+@* Index.
