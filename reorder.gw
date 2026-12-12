@@ -474,18 +474,27 @@ func (b *base) SiftAll() {
 from the top, by pushing the desired variable up from wherever it is. The places already
 filled lie above all this activity, so they aren't disturbed. Variables that aren't mentioned
 in the given |order| end up at the bottom, in the same relative order as before.
+
+Names that don't belong to any variable are ignored, as they are in |Sift| and |Swap|; so are
+names that have been mentioned already. (If a variable has already been placed, its level lies
+above |lv[i]|.)
 @<Functions@>=
 func (b *base) Reorder(order []int) {
 	b.drain()
 	b.reorderInit()
-	lv := b.levels()
-	for i, name := range order {
+	lv, i := b.levels(), 0
+	for _, name := range order {
 		if i >= len(lv) {
 			break
 		}
-		for cur := b.level(int32(name)); cur != lv[i]; {
+		cur := b.level(int32(name))
+		if int(cur) >= len(b.vars) || b.vars[cur].tab == nil || cur < lv[i] {
+			continue
+		}
+		for cur != lv[i] {
 			cur = b.stepUp(cur)
 		}
+		i++
 	}
 	b.reorderFin()
 }
@@ -567,8 +576,16 @@ for k := range s {
 $$x_0x_m\lor x_1x_{m+1}\lor\cdots\lor x_{m-1}x_{2m-1}.$$
 This is the worst possible order, in which the partners are kept apart; the BDD has
 $2^{m+1}$ nodes. The best order keeps them together, and then $2m+2$ nodes are enough. When
-$m=7$, those numbers are 256 and~16. After a few rounds of sifting, we should attain the
-theoretical minimum.
+$m=7$, those numbers are 256 and~16.
+
+It would be a mistake to rely on |SiftAll| here. The bad order is a plateau: No matter where
+we move the topmost variable, the size doesn't change; so |SiftAll| might carry all of the
+variables around in a circle, one by one, without gaining anything. (It does succeed if
+intermediate results that \GO/ hasn't reclaimed yet happen to break the ties. At first I was
+fooled by that.) But if we sift every variable together with its partner, the first one
+moves to the bottom and the second one joins it there. So each pair cuts the remaining
+problem in half, and we're sure to attain the theoretical minimum. After that, |SiftAll|
+shouldn't spoil it.
 @(reorder_test.go@>=
 func TestSiftShrinks(t *testing.T) {
 	const m = 7
@@ -578,9 +595,11 @@ func TestSiftShrinks(t *testing.T) {
 		f = b.Or(f, b.And(b.Var(i), b.Var(m+i)))
 	}
 	before := b.Size(f)
-	for r := 0; r < 4; r++ {
-		b.SiftAll()
+	for i := 0; i < m; i++ {
+		b.Sift(i)
+		b.Sift(m + i)
 	}
+	b.SiftAll()
 	after := b.Size(f)
 	if err := b.Check(); err != nil {
 		t.Fatal(err)
@@ -588,6 +607,25 @@ func TestSiftShrinks(t *testing.T) {
 	t.Logf("from %d nodes to %d, with order %v", before, after, b.Order())
 	if after != 2*m+2 {
 		t.Errorf("the theoretical minimum is %d, but we got %d", 2*m+2, after)
+	}
+}
+
+@ The names given to |Reorder| might have gaps, unknown variables, or repetitions. None of
+that should do any harm.
+@(reorder_test.go@>=
+func TestReorderStrangeNames(t *testing.T) {
+	b := New()
+	f := b.Or(b.And(b.Var(1), b.Var(3)), b.Var(5))
+	n := b.Count(f)
+	b.Reorder([]int{5, 0, 3, 5, 99})
+	if got := b.Order(); !slices.Equal(got, []int{5, 3, 1}) {
+		t.Errorf("the order should be [5 3 1], but it's %v", got)
+	}
+	if err := b.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if b.Count(f).Cmp(n) != 0 || !f.Equal(b.Or(b.And(b.Var(1), b.Var(3)), b.Var(5))) {
+		t.Error("the function has changed")
 	}
 }
 

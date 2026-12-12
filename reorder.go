@@ -340,18 +340,23 @@ func (b *base) SiftAll() {
 	b.reorderFin()
 }
 
-//line reorder.gw:478
+//line reorder.gw:482
 func (b *base) Reorder(order []int) {
 	b.drain()
 	b.reorderInit()
-	lv := b.levels()
-	for i, name := range order {
+	lv, i := b.levels(), 0
+	for _, name := range order {
 		if i >= len(lv) {
 			break
 		}
-		for cur := b.level(int32(name)); cur != lv[i]; {
+		cur := b.level(int32(name))
+		if int(cur) >= len(b.vars) || b.vars[cur].tab == nil || cur < lv[i] {
+			continue
+		}
+		for cur != lv[i] {
 			cur = b.stepUp(cur)
 		}
+		i++
 	}
 	b.reorderFin()
 }
