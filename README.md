@@ -9,7 +9,7 @@ for both.
 ## Installation
 
 ```sh
-go get github.com/sjnam/bdd
+go get github.com/sjnam/go-bdd
 ```
 
 ## Usage

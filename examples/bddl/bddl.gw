@@ -55,7 +55,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sjnam/bdd"
+	"github.com/sjnam/go-bdd"
 )
 
 @<Data structures@>

@@ -81,7 +81,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 
-	"github.com/sjnam/bdd"
+	"github.com/sjnam/go-bdd"
 )
 
 @<Functions@>

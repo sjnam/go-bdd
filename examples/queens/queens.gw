@@ -34,7 +34,7 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/sjnam/bdd"
+	"github.com/sjnam/go-bdd"
 )
 
 func main() {
